@@ -19,7 +19,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          if os.environ.get("COMMENT_BODY", "").strip() != "APPROVE":
+          if os.environ.get("COMMENT_BODY", "").strip().upper() != "APPROVE":
               raise SystemExit("Comment must contain only APPROVE.")
           PY
       - uses: actions/setup-python@v5
