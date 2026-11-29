@@ -28,6 +28,9 @@ class RepositoryIntegrityTests(unittest.TestCase):
         source = (ROOT / "agents" / "meta_publisher.py").read_text(encoding="utf-8")
         self.assertIn('required("PUBLISH_APPROVAL")', source)
         self.assertIn('!= "APPROVE"', source)
+        self.assertIn("def resolve_page_access_token(page_id, supplied_token):", source)
+        self.assertIn("User Token successfully exchanged for the configured Page Access Token.", source)
+        self.assertNotIn("publish_actions", source)
         for key in ("instagram_image_caption", "facebook_image_caption", "instagram_video_caption", "facebook_video_caption"):
             self.assertIn(key, source)
 
