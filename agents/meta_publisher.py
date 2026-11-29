@@ -32,6 +32,44 @@ def post_form(url, data):
 def get_json(url):
     return request_json(urllib.request.Request(url, method="GET"))
 
+def resolve_page_access_token(page_id, supplied_token):
+    """Accept either a Page token or a User token and resolve a Page token."""
+    base = f"https://graph.facebook.com/{API_VERSION}"
+    identity_query = urllib.parse.urlencode({
+        "fields": "id,name",
+        "access_token": supplied_token,
+    })
+    identity = get_json(f"{base}/me?{identity_query}")
+    identity_id = str(identity.get("id", ""))
+
+    if identity_id == str(page_id):
+        print("Meta token check: supplied token is already a Page Access Token.")
+        return supplied_token
+
+    page_query = urllib.parse.urlencode({
+        "fields": "id,name,access_token",
+        "access_token": supplied_token,
+    })
+    page = get_json(f"{base}/{urllib.parse.quote(str(page_id))}?{page_query}")
+    if str(page.get("id", "")) != str(page_id):
+        raise RuntimeError("Meta token check failed: token cannot access the configured Facebook Page.")
+    page_token = str(page.get("access_token", "")).strip()
+    if not page_token:
+        raise RuntimeError(
+            "Meta token check failed: supplied token is a User Token, but Meta did not return a Page Access Token. "
+            "Check pages_show_list, pages_read_engagement, pages_manage_posts and the Page's CREATE_CONTENT task."
+        )
+
+    verify_query = urllib.parse.urlencode({
+        "fields": "id",
+        "access_token": page_token,
+    })
+    verified = get_json(f"{base}/me?{verify_query}")
+    if str(verified.get("id", "")) != str(page_id):
+        raise RuntimeError("Meta returned a Page token, but its identity does not match META_PAGE_ID.")
+    print("Meta token check: User Token successfully exchanged for the configured Page Access Token.")
+    return page_token
+
 def publish_instagram(ig_id, token, kind, media_url, caption):
     if not media_url.startswith("https://"):
         raise RuntimeError("Instagram media must be public HTTPS.")
@@ -110,7 +148,8 @@ def main():
     if missing:
         raise RuntimeError("Campaign copy is missing captions: " + ", ".join(missing))
 
-    token = required("META_PAGE_ACCESS_TOKEN")
+    supplied_token = required("META_PAGE_ACCESS_TOKEN")
+    token = resolve_page_access_token(required("META_PAGE_ID"), supplied_token)
     outcomes = {}
     for platform in sorted(platforms):
         for kind, media_url in (("image", image_url), ("video", video_url)):
