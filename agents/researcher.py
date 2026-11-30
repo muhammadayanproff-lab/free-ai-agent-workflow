@@ -16,7 +16,7 @@ from prepare_product import DetailParser
 from product_scoring import extract_json, history_exclusions, prefilter, rerank
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen")
 BASE = "https://www.markaz.app"
 OUT = Path("product_discovery_output")
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ClickCollectPakistanResearch/2.0)"}
@@ -201,16 +201,32 @@ PRODUCT CANDIDATES:
     return memo, sources
 
 def discover_gemini_text_models():
-    """Read this API key's model catalogue and return text-generation models."""
+    """Return a broad, ordered pool of current text-capable Gemini models.
+
+    The live Models API catalogue is authoritative for this API key. The static
+    priority list provides fallbacks if catalogue listing is temporarily unavailable;
+    unsupported IDs are skipped by the preflight/request handlers.
+    """
     preferred = [
         MODEL,
-        os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"),
-        os.getenv("GEMINI_TERTIARY_MODEL", "gemini-3.1-flash-lite"),
+        os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash"),
+        os.getenv("GEMINI_TERTIARY_MODEL", "gemini-3.5-flash-lite"),
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-argon",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash",
+        "gemini-3.1-pro-preview",
+        "gemini-3.1-flash-lite",
+    ]
+    configured_pool = [
+        item.strip() for item in os.getenv("GEMINI_MODEL_POOL", "").split(",")
+        if item.strip()
     ]
     discovered = []
     if API_KEY:
         request = urllib.request.Request(
-            "https://generativelanguage.googleapis.com/v1beta/models",
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
             headers={"x-goog-api-key": API_KEY}
         )
         try:
@@ -229,11 +245,10 @@ def discover_gemini_text_models():
                     continue
                 discovered.append(name)
         except Exception as exc:
-            print(f"Gemini model catalogue unavailable; using configured fallback list: {exc}")
-    # Keep preferred models first, then use the remaining text-capable models
-    # exposed to this exact API key. A bounded list avoids wasting runner time.
-    ordered = list(dict.fromkeys(preferred + discovered))
-    return ordered[:8]
+            print(f"Gemini model catalogue unavailable; using configured model pool: {exc}")
+    ordered = list(dict.fromkeys(preferred + configured_pool + discovered))
+    print(f"Gemini text model pool prepared: {len(ordered)} candidates (live API catalogue + fallbacks).")
+    return ordered[:12]
 
 
 def groq_chat_completion(prompt, max_tokens=5000):
