@@ -128,6 +128,37 @@ def qwen_image_generate(prompt, reference_path, timeout=600):
         return None, None
 
 
+def stable_diffusion_cpp_edit(prompt, reference_path, timeout=900):
+    """Use a self-hosted stable-diffusion.cpp OpenAI-compatible image-edit endpoint."""
+    base = os.getenv("SDCPP_BASE_URL", "").strip().rstrip("/")
+    if not base:
+        return None, None
+    boundary = "----clickcollectsdcppboundary"
+    mime, _ = mimetypes.guess_type(str(reference_path))
+    if not mime or not mime.startswith("image/"):
+        mime = "image/png"
+    fields = [("prompt", prompt), ("size", "1024x1280"), ("output_format", "png")]
+    chunks = []
+    for name, value in fields:
+        chunks.extend([f"--{boundary}\\r\\n".encode(), f'Content-Disposition: form-data; name="{name}"\\r\\n\\r\\n'.encode(),
+                       value.encode(), b"\\r\\n"])
+    filename = Path(reference_path).name
+    chunks.extend([f"--{boundary}\\r\\n".encode(),
+                   f'Content-Disposition: form-data; name="image[]"; filename="{filename}"\\r\\n'.encode(),
+                   f"Content-Type: {mime}\\r\\n\\r\\n".encode(), Path(reference_path).read_bytes(), b"\\r\\n",
+                   f"--{boundary}--\\r\\n".encode()])
+    request = urllib.request.Request(base + "/v1/images/edits", data=b"".join(chunks), method="POST",
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        encoded = result["data"][0]["b64_json"]
+        return base64.b64decode(encoded), "stable-diffusion.cpp"
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError) as exc:
+        print(f"Self-hosted stable-diffusion.cpp unavailable: {exc}")
+        return None, None
+
+
 def _generative(concept, reference_512, reference_full, work_path):
     """Try reference-guided AI renders. Returns (path, method, verification) or (None, ..., None)."""
     prompt = concept["render_prompt"] + (" Output a photorealistic 4:5 portrait commercial photograph. "
@@ -139,6 +170,9 @@ def _generative(concept, reference_512, reference_full, work_path):
     data, model = qwen_image_generate(prompt.replace("image 0", "the attached real product photo"), reference_full)
     if data:
         attempts.append((data, f"qwen-image:{model}"))
+    data, model = stable_diffusion_cpp_edit(prompt, reference_full)
+    if data:
+        attempts.append((data, model))
     refs = [("reference.png", Path(reference_512).read_bytes())]
     data, model = cloudflare_flux(prompt, refs, width=1024, height=1280)
     if data:
