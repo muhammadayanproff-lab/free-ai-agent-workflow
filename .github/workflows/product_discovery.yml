@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "agents/researcher.py"
+      - "agents/ai_clients.py"
       - "agents/product_scoring.py"
       - ".github/workflows/product_discovery.yml"
   workflow_dispatch:
@@ -49,7 +50,10 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_TEXT_MODEL: gemini-3.8-flash
+          GEMINI_TEXT_MODEL: gemini-4-hydrogen
+          GEMINI_FALLBACK_MODEL: gemini-3.8-flash
+          GEMINI_TERTIARY_MODEL: gemini-3.5-flash-lite
+          GEMINI_MODEL_POOL: gemini-4-hydrogen,gemini-4-neon,gemini-4-carbon,gemini-4-argon,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-flash-lite
           MARKAZ_MAX_PAGES_PER_CATEGORY: "3"
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
