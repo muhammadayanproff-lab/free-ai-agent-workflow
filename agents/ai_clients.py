@@ -39,17 +39,26 @@ def _catalogue():
     ]
 
 
-def text_model_candidates(limit=6):
-    """Text/vision-capable Gemini models exposed to this key; configured models first."""
+def text_model_candidates(limit=12):
+    """Current text-capable Gemini pool, ordered by configured priority then live catalogue."""
     preferred = [
-        os.getenv("GEMINI_VISION_MODEL", ""), os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash"),
-        os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"),
-        os.getenv("GEMINI_TERTIARY_MODEL", "gemini-3.1-flash-lite"),
+        os.getenv("GEMINI_VISION_MODEL", ""),
+        os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen"),
+        os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash"),
+        os.getenv("GEMINI_TERTIARY_MODEL", "gemini-3.5-flash-lite"),
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-argon",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash",
+        "gemini-3.1-pro-preview",
+        "gemini-3.1-flash-lite",
     ]
+    configured = [x.strip() for x in os.getenv("GEMINI_MODEL_POOL", "").split(",") if x.strip()]
     blocked = ("image", "audio", "live", "transcrib", "tts", "embedding", "veo", "robotics", "computer-use", "imagen")
     found = [n for n, m in _catalogue()
              if n.startswith("gemini-") and "generateContent" in m and not any(t in n.lower() for t in blocked)]
-    return list(dict.fromkeys([p for p in preferred if p] + found))[:limit]
+    return list(dict.fromkeys([p for p in preferred if p] + configured + found))[:limit]
 
 
 def image_model_candidates(limit=4):
