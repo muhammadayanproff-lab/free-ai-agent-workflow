@@ -20,6 +20,17 @@ The pipeline is scheduled and chained. You do not need to manually start each Gi
 - Qwen is a text model, not an image-generation or image-vision model. Cloudflare FLUX remains responsible for image generation; image inspection still uses a vision-capable hosted provider when available, with a conservative no-vision video-prompt fallback.
 - Small local models can produce weaker copy or analysis than larger hosted models. The workflow preserves factuality checks and requires human review; local inference does not guarantee zero failures.
 
+## Free and open-source image-generation engines
+
+These are software projects you can run without paying a per-image API fee. **They do not provide free hosted GPU compute**: you need a compatible computer/GPU or your own server, and model-weight licences/terms still apply.
+
+- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) — MIT-licensed C/C++ engine; supports Qwen Image / Qwen Image 2.1 and image editing, plus SD/SDXL/FLUX families. This project now has an optional reference-image edit adapter using its OpenAI-compatible `/v1/images/edits` endpoint. Set the GitHub Actions secret `SDCPP_BASE_URL` to a reachable server URL after starting `sd-server` with a compatible model loaded.
+- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) — GPL-3.0 modular local API engine; supports Qwen Image, FLUX, Z-Image and many others. Can run offline on your own hardware. A ComfyUI workflow/API adapter is not enabled in this pipeline yet.
+- [InvokeAI](https://github.com/invoke-ai/InvokeAI) — Apache-2.0 local creative engine with Qwen Image, SDXL and FLUX support. Runs on your own compatible hardware; not a free hosted API.
+- [Fooocus](https://github.com/lllyasviel/Fooocus) — GPL-3.0 local image-generation UI focused on prompt-based generation; hardware and model requirements apply.
+
+The Campaign Assets workflow runs on GitHub-hosted runners, which do not provide a guaranteed GPU. Do not install/download multi-gigabyte diffusion weights in every scheduled run; connect a persistent self-hosted GPU server instead. No repository can make GPU inference unlimited and free by itself.
+
 ## What still requires you
 
 - Generate the video externally from the supplied prompt and upload it on the upload page.
