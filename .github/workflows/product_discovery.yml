@@ -17,7 +17,7 @@ jobs:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     outputs:
-      should_run: \${{ steps.guard.outputs.should_run }}
+      should_run: ${{ steps.guard.outputs.should_run }}
     steps:
       - id: guard
         name: Run on alternate Pakistan calendar days at 2 PM
@@ -32,7 +32,7 @@ jobs:
           days = (today - anchor).days
           should_run = days >= 0 and days % 2 == 0
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"should_run={'true' if should_run else 'false'}\\n")
+              output.write(f"should_run={'true' if should_run else 'false'}\n")
           print(f"Pakistan date: {today}; scheduled run: {should_run}")
           PY
   discover:
@@ -47,12 +47,12 @@ jobs:
           python-version: "3.11"
       - name: Research Pakistani market and crawl public Markaz Pakistan Shop products
         env:
-          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_TEXT_MODEL: gemini-3.8-flash
           MARKAZ_MAX_PAGES_PER_CATEGORY: "3"
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python agents/researcher.py
       - name: Save product shortlist, source links and selected product
         uses: actions/upload-artifact@v4
