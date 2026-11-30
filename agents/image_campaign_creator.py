@@ -1,153 +1,193 @@
-import base64
+"""Generate three campaign images that keep the REAL product identity.
+
+Per concept the order is:
+  1. Reference-guided AI render (Gemini image model, then Cloudflare FLUX.2 with the real photo),
+     accepted only if a vision check says it is the same product.
+  2. Otherwise: the real product cut out of the supplier photo, placed on a new backdrop.
+The report records which method produced every image. Nothing is invented.
+"""
 import json
 import os
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
+
+from PIL import Image
+
+import image_tools as tools
+from ai_clients import cloudflare_flux, gemini_generate, gemini_image
 from llm_fallback import groq_chat
 from local_llm import qwen_chat
 
-API_KEY=os.environ.get("GEMINI_API_KEY","").strip()
-CF_ACCOUNT=os.environ.get("CLOUDFLARE_ACCOUNT_ID","").strip()
-CF_TOKEN=os.environ.get("CLOUDFLARE_API_TOKEN","").strip()
-TEXT_MODEL=os.getenv("GEMINI_TEXT_MODEL","gemini-3.8-flash")
-IMAGE_MODEL="@cf/black-forest-labs/flux-1-schnell"
+OUT = Path("generated_images")
+PASS_SCORE = int(os.getenv("IDENTITY_PASS_SCORE", "8"))
 
-def gemini_prompts(product, analysis):
-    endpoint=f"https://generativelanguage.googleapis.com/v1beta/models/{TEXT_MODEL}:generateContent"
-    prompt=f"""
-Create exactly THREE distinct commercial image-generation prompts for a Pakistan ecommerce product campaign.
-Use the product's real supplied facts only. Make the scenes useful for the identified Pakistani audience.
-Each prompt should have a distinct angle: (1) clean premium hero, (2) problem-solution lifestyle scene, (3) close-up/detail or use-case scene.
-Do not invent features, materials, accessories, packaging, brand logos, claims or specifications.
-No readable text, price labels, fake badges, watermark or extra products.
-AI images are concept creatives and may not exactly reproduce the supplier product; the original Markaz images must remain available for truth checking.
-Return STRICT JSON: {{"prompts":["...","...","..."]}}.
-Product facts: {json.dumps({k:v for k,v in product.items() if k not in ("local_image_files","image_urls")},ensure_ascii=False)}
-Market analysis: {analysis[:7000]}
-"""
-    body={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0.55,"responseMimeType":"application/json","maxOutputTokens":2500}}
-    req=urllib.request.Request(endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":API_KEY},method="POST")
-    data = None
-    gemini_error = ""
-    for attempt in (range(5) if API_KEY else range(0)):
-        try:
-            with urllib.request.urlopen(req,timeout=90) as res:
-                data=json.loads(res.read().decode())
-            break
-        except urllib.error.HTTPError as exc:
-            detail=exc.read().decode("utf-8","replace")
-            gemini_error=f"Gemini HTTP {exc.code}: {detail[:500]}"
-            if exc.code not in (408,429,500,502,503,504):
-                print(gemini_error)
-                break
-            if attempt < 4:
-                delay=min(30,5*(2**attempt))
-                print(f"{gemini_error}; retrying in {delay}s.")
-                time.sleep(delay)
-        except (TimeoutError, OSError) as exc:
-            gemini_error=f"Gemini network/timeout: {exc}"
-            if attempt < 4:
-                time.sleep(min(30,5*(2**attempt)))
-    if data is None:
-        print(f"{gemini_error or 'Gemini is not configured.'} Trying Groq fallback.")
-    prompts = []
-    if data is not None:
-        text="\n".join(p.get("text","") for p in data.get("candidates",[{}])[0].get("content",{}).get("parts",[]) if p.get("text"))
-        try:
-            prompts=json.loads(text).get("prompts",[])
-        except Exception as exc:
-            print(f"Gemini returned invalid image-prompt JSON ({exc}); trying Groq.")
-    if len(prompts) != 3:
-        fallback = groq_chat(prompt, max_tokens=2500, json_mode=True)
-        prompts = fallback.get("prompts", []) if isinstance(fallback, dict) else []
-    if len(prompts) != 3:
-        print("Hosted prompt providers unavailable; trying local Qwen.")
-        fallback = qwen_chat(prompt, max_tokens=1800, json_mode=True)
-        prompts = fallback.get("prompts", []) if isinstance(fallback, dict) else []
-    if len(prompts) != 3 or not all(isinstance(x, str) and len(x) > 30 for x in prompts):
-        # Last-resort local prompt templates keep the campaign moving when both
-        # hosted text providers are unavailable. They use only the product name
-        # and explicitly instruct the image model not to invent product details.
-        product_name = str(
-            product.get("product_name")
-            or product.get("name")
-            or product.get("title")
-            or "the supplied product"
-        ).strip()
-        product_name = " ".join(product_name.split())[:180] or "the supplied product"
-        print(
-            "Gemini/Groq prompt generation unavailable; using three conservative "
-            "local creative templates. No product features will be added."
-        )
-        subject = f'the exact product shown in the supplied reference: "{product_name}"'
-        prompts = [
-            (
-                f"Create a premium, photorealistic ecommerce hero photograph featuring only {subject}. "
-                "Preserve the reference product's exact shape, colors, proportions, parts, and appearance. "
-                "Place it centered on a clean softly lit neutral studio surface with tasteful shadows and "
-                "a simple uncluttered background. Do not add accessories, packaging, logos, labels, text, "
-                "badges, extra products, or any feature not visible in the reference."
-            ),
-            (
-                f"Create a natural Pakistani home lifestyle ecommerce photograph featuring {subject} "
-                "in a believable everyday setting. Keep the product itself identical to the reference "
-                "image; show a clear, realistic context without implying unverified performance or benefits. "
-                "Use warm natural daylight, a tidy environment, and restrained composition. Do not add "
-                "accessories, packaging, logos, labels, text, badges, extra products, or invented details."
-            ),
-            (
-                f"Create a close-up commercial product photograph of {subject}, using the supplied image "
-                "as the strict visual reference. Emphasize only details that are actually visible on the "
-                "real product, with crisp focus, realistic materials, soft directional lighting, and a "
-                "simple background. Do not invent components, materials, features, accessories, logos, "
-                "packaging, readable text, badges, or extra products."
-            ),
-        ]
-    return prompts
+CONCEPTS = [
+    ("hero", "Premium studio hero shot: product centred, soft key light, clean seamless backdrop, subtle reflection."),
+    ("lifestyle", "Problem-solution lifestyle scene in a realistic Pakistani home/car/office setting suited to the product's real use."),
+    ("detail", "Close, confident detail shot: product large in frame, shallow depth of field, premium lighting, clean background."),
+]
 
-def generate(prompt, path):
-    url=f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{IMAGE_MODEL}"
-    payload={"prompt":prompt,"steps":4}
-    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+CF_TOKEN,"Content-Type":"application/json"},method="POST")
-    result = None
-    last_error = ""
-    for attempt in range(4):
+DESIGN_PROMPT = """You are an ecommerce art director for a Pakistan online store.
+Product facts (only these are true): {facts}
+Visual identity card (what the real product looks like): {identity}
+Market notes: {analysis}
+
+Create THREE scene briefs, one each for: hero, lifestyle, detail. For each return:
+ "scene": a rich description of the SETTING ONLY (surface, background, lighting, mood, props that make sense),
+ "backdrop_prompt": a text-to-image prompt for an EMPTY background plate with clear free space in the centre for the product (no product, no people, no text),
+ "render_prompt": an instruction for a reference-image model: "Using image 0 as the exact product, ..." that places THE SAME product into the scene. It must forbid changing shape, colour, parts, logos, proportions, adding accessories, text, watermarks, extra products.
+Return STRICT JSON: {{"concepts":[{{"name":"hero","scene":"...","backdrop_prompt":"...","render_prompt":"..."}}, ... 3 items]}}"""
+
+VERIFY_PROMPT = """Image 1 is the REAL supplier product photo. Image 2 is an AI-made marketing image that must show EXACTLY the same product.
+Compare shape, proportions, colours, visible parts, buttons/ports, logos/text, and included items.
+Return STRICT JSON: {"identity_score": 1-10, "same_product": true/false, "differences": ["..."], "extra_or_missing_parts": ["..."], "has_text_or_watermark": true/false}
+10 = indistinguishable product; 8 = same product, only lighting/angle differs; <=7 = anything changed, added or missing."""
+
+
+def _design(product, identity, analysis):
+    facts = {k: v for k, v in product.items() if k in ("title", "price_pkr", "category", "description", "variants")}
+    prompt = DESIGN_PROMPT.format(facts=json.dumps(facts, ensure_ascii=False)[:2500],
+                                  identity=json.dumps(identity, ensure_ascii=False)[:3000], analysis=analysis[:3500])
+    data = gemini_generate(prompt, json_mode=True, max_tokens=3000, temperature=0.5, timeout=90)
+    if not isinstance(data, dict):
+        data = groq_chat(prompt, max_tokens=3000, json_mode=True)
+    if not isinstance(data, dict):
+        data = qwen_chat(prompt, max_tokens=1800, json_mode=True)
+    items = (data or {}).get("concepts") if isinstance(data, dict) else None
+    clean = []
+    if isinstance(items, list) and len(items) >= 3:
+        for (name, _), item in zip(CONCEPTS, items[:3]):
+            if isinstance(item, dict) and all(isinstance(item.get(k), str) and len(item[k]) > 25
+                                              for k in ("scene", "backdrop_prompt", "render_prompt")):
+                clean.append({"name": name, **{k: item[k] for k in ("scene", "backdrop_prompt", "render_prompt")}})
+    if len(clean) == 3:
+        return clean, "ai"
+    title = str(product.get("title") or "the product")
+    fallback = [
+        ("hero", "seamless light studio sweep with soft shadows", "a clean premium studio backdrop plate, soft gradient, empty centre"),
+        ("lifestyle", "tidy realistic Pakistani home setting with warm daylight", "an empty tidy kitchen counter with warm window light, free space in the centre"),
+        ("detail", "dark slate surface, dramatic soft side light", "an empty dark slate surface with soft side lighting, shallow depth of field, free centre"),
+    ]
+    return [{"name": n, "scene": s, "backdrop_prompt": b,
+             "render_prompt": (f"Using image 0 as the exact product ({title}), place the same product in this scene: {s}. "
+                               "Do not change its shape, colours, proportions, parts or logos. Do not add accessories, text, "
+                               "watermarks or other products. Photorealistic commercial photograph.")}
+            for n, s, b in fallback], "template"
+
+
+def _verify(reference_path, candidate_path):
+    answer = gemini_generate(VERIFY_PROMPT, image_paths=[reference_path, candidate_path], json_mode=True,
+                             max_tokens=800, timeout=60)
+    if not isinstance(answer, dict):
+        answer = groq_chat(VERIFY_PROMPT, max_tokens=800, json_mode=True, image_paths=[reference_path, candidate_path])
+    if not isinstance(answer, dict):
+        return None
+    try:
+        score = int(answer.get("identity_score", 0))
+    except (TypeError, ValueError):
+        score = 0
+    answer["identity_score"] = score
+    return answer
+
+
+def _generative(concept, reference_512, reference_full, work_path):
+    """Try reference-guided AI renders. Returns (path, method, verification) or (None, ..., None)."""
+    prompt = concept["render_prompt"] + (" Output a photorealistic 4:5 portrait commercial photograph. "
+                                         "No text, no watermark, no price tags, no extra products.")
+    attempts = []
+    data, model = gemini_image(prompt.replace("image 0", "the attached real product photo"), [reference_full])
+    if data:
+        attempts.append((data, f"gemini-image:{model}"))
+    refs = [("reference.png", Path(reference_512).read_bytes())]
+    data, model = cloudflare_flux(prompt, refs, width=1024, height=1280)
+    if data:
+        attempts.append((data, f"cloudflare:{model}"))
+    for data, method in attempts:
+        work_path.write_bytes(data)
         try:
-            with urllib.request.urlopen(req,timeout=180) as res:
-                result=json.loads(res.read().decode())
-            break
-        except urllib.error.HTTPError as exc:
-            detail=exc.read().decode("utf-8","replace")
-            last_error=f"Cloudflare image API HTTP {exc.code}: {detail[:700]}"
-            if exc.code not in (408,429,500,502,503,504) or attempt == 3:
-                raise RuntimeError(last_error) from exc
-            delay=10*(attempt+1)
-            print(f"{last_error}; retrying in {delay}s.")
-            time.sleep(delay)
-        except (TimeoutError, OSError) as exc:
-            last_error=f"Cloudflare image API network/timeout: {exc}"
-            if attempt == 3:
-                raise RuntimeError(last_error) from exc
-            time.sleep(10*(attempt+1))
-    if result is None:
-        raise RuntimeError(last_error or "Cloudflare image generation returned no response.")
-    image=result.get("result",{}).get("image")
-    if not image: raise RuntimeError("Cloudflare returned no image.")
-    path.write_bytes(base64.b64decode(image))
+            Image.open(work_path).verify()
+        except Exception:
+            continue
+        verdict = _verify(reference_full, work_path)
+        if verdict is None:
+            return work_path, method, None  # generated but unverifiable
+        if verdict["identity_score"] >= PASS_SCORE and verdict.get("same_product") and not verdict.get("has_text_or_watermark"):
+            return work_path, method, verdict
+        print(f"Rejected {method} render (identity {verdict['identity_score']}): {verdict.get('differences')}")
+    return None, "", None
+
+
+def _backdrop(concept, colour):
+    data, model = cloudflare_flux(concept["backdrop_prompt"] + " Empty background plate, no objects in the centre, no text.",
+                                  (), width=1024, height=1280)
+    if data:
+        path = OUT / f"_backdrop_{concept['name']}.png"
+        path.write_bytes(data)
+        try:
+            return tools.fit_cover(Image.open(path)), f"ai-backdrop:{model}"
+        except Exception:
+            pass
+    if concept["name"] == "hero":
+        return tools.gradient_backdrop(), "procedural-studio"
+    return tools.tinted_backdrop(colour), "procedural-tinted"
+
 
 def main():
-    if not CF_ACCOUNT or not CF_TOKEN: raise RuntimeError("CLOUDFLARE_ACCOUNT_ID/API_TOKEN secret is missing.")
-    product=json.loads(Path("product_data/product.json").read_text(encoding="utf-8"))
-    analysis=Path("market_analysis/market_analysis.md").read_text(encoding="utf-8")
-    prompts=gemini_prompts(product,analysis)
-    out=Path("generated_images"); out.mkdir(exist_ok=True)
-    (out/"image_prompts.json").write_text(json.dumps(prompts,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    for index,prompt in enumerate(prompts,1):
-        path=out/f"concept_{index:02d}.jpg"
-        generate(prompt,path)
-        print("Generated",path)
-    print("Three AI concept creatives generated. Original Markaz images remain separately preserved.")
+    product = json.loads(Path("product_data/product.json").read_text(encoding="utf-8"))
+    identity = json.loads(Path("product_data/identity.json").read_text(encoding="utf-8"))
+    reference = json.loads(Path("product_data/reference.json").read_text(encoding="utf-8"))
+    analysis = Path("market_analysis/market_analysis.md").read_text(encoding="utf-8")
+    OUT.mkdir(exist_ok=True)
 
-if __name__=="__main__": main()
+    concepts, design_source = _design(product, identity, analysis)
+    (OUT / "image_prompts.json").write_text(json.dumps(concepts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    original = tools.load_image(reference["primary_copy"])
+    product_cut, cut_method, cut_ok = tools.cutout(original)
+    colour = tools.dominant_colour(product_cut)
+    report = {"design_source": design_source, "cutout_method": cut_method, "cutout_ok": cut_ok,
+              "identity_pass_score": PASS_SCORE, "images": []}
+
+    for index, concept in enumerate(concepts, 1):
+        final_path = OUT / f"concept_{index:02d}.jpg"
+        work = OUT / f"_render_{index:02d}.png"
+        entry = {"file": str(final_path), "concept": concept["name"]}
+        path, method, verdict = _generative(concept, reference["reference_512"], reference["primary_copy"], work)
+        if path is not None and verdict is not None:
+            tools.save_jpeg(Image.open(path), final_path)
+            entry.update({"method": method, "identity_verified": True, "identity_score": verdict["identity_score"]})
+        else:
+            if path is not None:  # generated but could not be verified: keep as an extra, never as the campaign image
+                extra = OUT / f"extra_unverified_{index:02d}.jpg"
+                tools.save_jpeg(Image.open(path), extra)
+                entry["unverified_extra"] = str(extra)
+            backdrop, backdrop_method = _backdrop(concept, colour)
+            if cut_ok:
+                width_frac, centre = {"hero": (0.70, (0.5, 0.56)), "lifestyle": (0.60, (0.5, 0.66)),
+                                      "detail": (0.90, (0.5, 0.56))}[concept["name"]]
+                image = tools.composite(product_cut, backdrop, width_frac=width_frac, centre=centre,
+                                        reflection=(concept["name"] != "lifestyle"))
+                tools.save_jpeg(image, final_path)
+                entry.update({"method": f"real-photo-composite+{backdrop_method}", "identity_verified": True,
+                              "identity_score": 10,
+                              "note": "Exact pixels of the supplier photo placed on a new backdrop."})
+            else:
+                # Cut-out failed: ship the untouched supplier photo on a neutral plate rather than risk a wrong product.
+                plate = tools.gradient_backdrop()
+                photo = tools.flatten_on(original)
+                photo.thumbnail((int(plate.width * 0.9), int(plate.height * 0.8)))
+                plate.paste(photo, ((plate.width - photo.width) // 2, (plate.height - photo.height) // 2))
+                tools.save_jpeg(plate, final_path)
+                entry.update({"method": "original-photo-on-plate", "identity_verified": True, "identity_score": 10,
+                              "note": "Automatic cut-out failed; the untouched supplier photo is shown."})
+        report["images"].append(entry)
+        print(f"Concept {index} ({concept['name']}): {entry['method']}")
+        if work.exists():
+            work.unlink()
+    for leftover in OUT.glob("_backdrop_*.png"):
+        leftover.unlink()
+    (OUT / "image_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("Three identity-checked campaign images ready. Original supplier photos remain preserved.")
+
+
+if __name__ == "__main__":
+    main()

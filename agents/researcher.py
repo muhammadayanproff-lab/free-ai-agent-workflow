@@ -11,6 +11,10 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
+from ai_clients import gemini_generate
+from prepare_product import DetailParser
+from product_scoring import extract_json, history_exclusions, prefilter, rerank
+
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash")
 BASE = "https://www.markaz.app"
@@ -21,8 +25,8 @@ CATEGORIES = [
     "Storage & Cleaning", "Sports & Outdoor", "Car & Bike Accessories",
     "Office & Stationery", "Toys", "Kids Clothing", "Home & Living",
 ]
-MAX_PAGES = int(os.getenv("MARKAZ_MAX_PAGES_PER_CATEGORY", "2"))
-MAX_PRODUCTS_PER_PAGE = 12
+MAX_PAGES = int(os.getenv("MARKAZ_MAX_PAGES_PER_CATEGORY", "3"))
+MAX_PRODUCTS_PER_PAGE = 20
 
 class ListingParser(HTMLParser):
     def __init__(self):
@@ -307,12 +311,17 @@ generic fashion or novelty items.
 
 Return STRICT JSON only:
 {{
- "shortlist":[{{"product_id":"EXACT id","score":1-10,"problem_solved":"...","buyer":"...","evidence_summary":"...","creative_angle":"...","risks":["..."],"recommendation":"TEST_SMALL or REJECT","confidence":"high/medium/low"}}],
+ "shortlist":[{{"product_id":"EXACT id","score":1-10,"subscores":{{"problem_urgency":1-10,"visual_demo":1-10,"market_evidence":1-10,"low_risk":1-10,"price_accessibility":1-10,"competition_gap":1-10}},"problem_solved":"...","buyer":"...","evidence_summary":"...","creative_angle":"...","risks":["..."],"recommendation":"TEST_SMALL or REJECT","confidence":"high/medium/low"}}],
  "selected_product_id":"EXACT id or empty",
  "selection_reason":"...",
  "research_gaps":["..."],
  "market_signals":[{{"claim":"...","source_url":"...","published":"...","strength":"strong/medium/weak"}}]
 }}
+Shortlist exactly 8 products from different categories where possible. Sub-score meaning (1-10):
+problem_urgency = how strongly Pakistani households/commuters/shops feel the problem; visual_demo = can the benefit be SHOWN in 10 seconds
+of video without words; market_evidence = strength of REAL Pakistani demand evidence in the supplied research (10 only with dated sources,
+3 or less when there is none); low_risk = low return/breakage/safety/counterfeit/compliance risk and no regulated claims;
+price_accessibility = listed PKR price is an easy impulse purchase; competition_gap = room to stand out (not saturated with identical cheap ads).
 Rules:
 - Opportunity score is a hypothesis, not sales data.
 - Never invent monthly sales, conversion, views, competitor prices, review counts or virality.
@@ -453,6 +462,123 @@ def preflight_gemini_model():
     )
 
 
+
+SEARCH_TOOL = [{"googleSearch": {}}]
+DIVE_LIMIT = int(os.getenv("DEEP_DIVE_PRODUCTS", "4"))
+
+
+def fetch_product_page(product):
+    """Read the exact Markaz product page for facts the listing card does not show."""
+    try:
+        html = get_html(product["product_url"])
+    except Exception as exc:
+        return {"fetch_error": str(exc)[:200]}
+    parser = DetailParser()
+    parser.feed(html)
+    ld = {}
+    for raw in parser.json_scripts:
+        try:
+            data = json.loads(raw)
+        except Exception:
+            continue
+        for item in (data if isinstance(data, list) else [data]):
+            if isinstance(item, dict) and item.get("@type") in ("Product", ["Product"]):
+                ld = item
+                break
+        if ld:
+            break
+    offers = ld.get("offers", {})
+    offers = offers[0] if isinstance(offers, list) and offers else offers
+    rating = ld.get("aggregateRating", {}) if isinstance(ld.get("aggregateRating"), dict) else {}
+    return {
+        "page_title": parser.meta.get("og:title") or ld.get("name", ""),
+        "description": (ld.get("description") or parser.meta.get("description", ""))[:900],
+        "availability": (offers or {}).get("availability", "") if isinstance(offers, dict) else "",
+        "rating_value": rating.get("ratingValue", ""), "rating_count": rating.get("reviewCount") or rating.get("ratingCount", ""),
+        "text_excerpt": re.sub(r"\s+", " ", " ".join(parser.text))[:1200],
+    }
+
+
+def deep_dive_product(product):
+    """Product-specific Google-grounded research; returns a dict (never raises)."""
+    prompt = f"""Research this ONE product for the Pakistan market using Google Search.
+Product: {product['title']} | listed PKR {product['price_pkr']} | Markaz {product['product_url']}
+Find: (1) dated evidence of Pakistani demand or related searches, (2) the same/similar product sold on Pakistani sites with PKR prices,
+(3) customer complaints (breakage, quality, fake claims, returns), (4) public Instagram/TikTok/Facebook/YouTube ads or reels,
+(5) regulatory or safety issues. Do not invent numbers. If something is not found, write "not found".
+Return ONLY one JSON object: {{"demand_signals":["text + url + date"],"pakistan_price_range_pkr":"...or not found",
+"competitors":["name + url"],"complaints":["..."],"ad_or_reel_evidence":"...","evidence_strength":"strong|medium|weak",
+"red_flags":["..."],"sources":["urls"]}}"""
+    text = gemini_generate(prompt, max_tokens=2500, temperature=0.1, timeout=120, tools=SEARCH_TOOL)
+    data = extract_json(text)
+    if not data:
+        return {"evidence_strength": "weak", "note": "Product-specific search unavailable or returned no usable result."}
+    return data
+
+
+JUDGE_PROMPT = """You are a skeptical ecommerce buyer and red-team reviewer for a Pakistan online store that resells Markaz products.
+Choose the single best product to advertise on Facebook and Instagram for a small-test video campaign.
+Judge ONLY with the evidence below. Penalise missing evidence, breakage/return risk, counterfeit or regulated-claim risk,
+products that cannot be demonstrated visually in 10 seconds, saturated categories and unverified claims.
+CANDIDATES (shortlist + product-page facts + product-specific research):
+{payload}
+Return STRICT JSON only:
+{{"scores":[{{"product_id":"EXACT id","subscores":{{"problem_urgency":1-10,"visual_demo":1-10,"market_evidence":1-10,"low_risk":1-10,"price_accessibility":1-10,"competition_gap":1-10}},"verdict":"PICK|BACKUP|REJECT","red_flags":["..."],"why":"one sentence"}}],
+"final_pick_id":"EXACT id or empty","why_this_over_others":"...","owner_checklist":["exact things the owner must verify before approving"]}}"""
+
+
+def refine_selection(analysis, products, excluded_ids):
+    """Rubric rerank, then deep-dive and red-team the top candidates. Best-effort at every step."""
+    by_id = {str(p["product_id"]): p for p in products}
+    shortlist, best = rerank(analysis.get("shortlist", []), set(by_id), excluded_ids)
+    analysis = dict(analysis)
+    analysis["shortlist"] = shortlist
+    contenders = [i for i in shortlist if str(i.get("recommendation", "")).upper() != "REJECT"][:DIVE_LIMIT]
+    dives = {}
+    for item in contenders:
+        pid = str(item["product_id"])
+        product = by_id[pid]
+        dives[pid] = {"page_facts": fetch_product_page(product), "research": deep_dive_product(product)}
+        print(f"Deep-dived {pid}: evidence {dives[pid]['research'].get('evidence_strength', 'unknown')}")
+    if dives:
+        payload = json.dumps([{"product": {k: by_id[pid].get(k) for k in ("product_id", "title", "price_pkr", "category", "stock_label")},
+                               "shortlist_view": next(i for i in contenders if str(i["product_id"]) == pid),
+                               "dive": dive} for pid, dive in dives.items()], ensure_ascii=False)[:24000]
+        verdict = extract_json(gemini_generate(JUDGE_PROMPT.format(payload=payload), json_mode=True, max_tokens=3500,
+                                               temperature=0.1, timeout=120))
+        if verdict is None:
+            verdict = groq_chat_completion(JUDGE_PROMPT.format(payload=payload), max_tokens=3500)
+        if isinstance(verdict, dict):
+            updated = {str(v.get("product_id")): v for v in verdict.get("scores", []) if isinstance(v, dict)}
+            merged = []
+            for item in shortlist:
+                item = dict(item)
+                update = updated.get(str(item["product_id"]))
+                if update:
+                    if isinstance(update.get("subscores"), dict):
+                        item["subscores"] = update["subscores"]
+                    item["judge_verdict"] = update.get("verdict")
+                    item["red_flags"] = update.get("red_flags", [])
+                    item["judge_reason"] = update.get("why", "")
+                    if str(update.get("verdict", "")).upper() == "REJECT":
+                        item["recommendation"] = "REJECT"
+                merged.append(item)
+            shortlist, best = rerank(merged, set(by_id), excluded_ids)
+            final_id = str(verdict.get("final_pick_id", "")).strip()
+            if final_id and best and str(best["product_id"]) != final_id:
+                forced = next((i for i in shortlist if str(i["product_id"]) == final_id
+                               and (i.get("score") or 0) >= 7 and str(i.get("recommendation", "")).upper() != "REJECT"), None)
+                best = forced or best
+            analysis["shortlist"] = shortlist
+            analysis["judge"] = {k: verdict.get(k) for k in ("why_this_over_others", "owner_checklist")}
+        analysis["deep_dive"] = dives
+    analysis["selected_product_id"] = str(best["product_id"]) if best else ""
+    analysis["selection_method"] = "weighted_rubric_deep_dive" if best else analysis.get("selection_method", "")
+    if best:
+        analysis["selection_reason"] = (analysis.get("judge", {}) or {}).get("why_this_over_others") or analysis.get("selection_reason", "")
+    return analysis
+
+
 def deterministic_product_fallback(products):
     """Choose a cautious test candidate when AI returns no selection.
 
@@ -561,6 +687,13 @@ def main():
         raise RuntimeError("GEMINI_API_KEY secret is missing.")
     preflight_gemini_model()
     products, crawl_errors = crawl_markaz_shop()
+    excluded_ids = history_exclusions(os.getenv("GITHUB_REPOSITORY", ""), os.getenv("GH_TOKEN", ""))
+    catalogue_size = len(products)
+    filtered, dropped = prefilter(products, excluded_ids)
+    if len(filtered) < 8:  # never starve the pipeline: relax the price band, keep safety filters
+        filtered, dropped = prefilter(products, excluded_ids, min_price=0, max_price=10 ** 9)
+    print(f"Quality prefilter kept {len(filtered)} of {catalogue_size} listings; dropped: {dropped}; recent products excluded: {len(excluded_ids)}")
+    products = filtered or products
     rss_signals, rss_errors = collect_rss_signals()
     try:
         web_memo, web_sources = grounded_web_research(products)
@@ -574,6 +707,11 @@ def main():
     for item in analysis.get("shortlist", []):
         if not isinstance(item, dict) or str(item.get("product_id")) not in by_id:
             raise RuntimeError("Gemini returned a product ID not found in the Markaz Pakistan catalogue crawl.")
+    try:
+        analysis = refine_selection(analysis, products, excluded_ids)
+    except Exception as exc:
+        print(f"Deep-dive refinement skipped after an error: {exc}")
+        rss_errors.append(f"Deep-dive refinement: {exc}")
     analysis, selected, selected_assessment = ensure_product_selection(analysis, products)
     selected_id = str(analysis.get("selected_product_id", "")).strip()
     if selected:
@@ -583,13 +721,13 @@ def main():
             selected["cod_status"] = "Pakistan Shop category policy states COD; exact product checkout must be confirmed by owner"
     OUT.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).isoformat()
-    payload = {"generated_at_utc": timestamp, "markaz_products_scanned": len(products),
+    payload = {"generated_at_utc": timestamp, "markaz_products_scanned": catalogue_size, "markaz_products_after_quality_filter": len(products),
                "selected_product": selected, "analysis": analysis,
                "google_search_memo": web_memo, "google_search_sources": web_sources,
                "rss_signals": rss_signals, "collection_errors": crawl_errors + rss_errors}
     (OUT / "product_discovery_report.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     lines = ["# Pakistan Product Discovery", "", f"Generated (UTC): {timestamp}",
-             f"Markaz Pakistan public products scanned: {len(products)}", ""]
+             f"Markaz Pakistan public products scanned: {catalogue_size} (after safety/price/quality filter: {len(products)})", ""]
     if selected:
         a = selected["research_assessment"]
         heading = "## Low-confidence test candidate — verify exact COD before campaign" if analysis.get("selection_method") == "deterministic_catalogue_fallback" else "## Recommended product — verify exact COD before campaign"
@@ -601,6 +739,13 @@ def main():
                   f"- Creative angle: {a.get('creative_angle')}", f"- COD status: {selected['cod_status']}", "",
                   "### Evidence", a.get("evidence_summary", ""), "",
                   "### Risks", *[f"- {x}" for x in a.get("risks", [])], ""]
+        if isinstance(a.get("subscores"), dict):
+            lines += ["### Score breakdown (1-10, weighted rubric)", *[f"- {k.replace('_', ' ')}: {v}" for k, v in a["subscores"].items()], ""]
+        judge = analysis.get("judge") or {}
+        if judge.get("why_this_over_others"):
+            lines += ["### Why this beat the runner-ups", str(judge["why_this_over_others"]), ""]
+        if judge.get("owner_checklist"):
+            lines += ["### Owner checklist before approval", *[f"- {x}" for x in judge["owner_checklist"]], ""]
     else:
         lines += ["## No product passed the evidence threshold", "", analysis.get("selection_reason", "No candidate selected."), ""]
     lines += ["## Shortlist", ""]
@@ -615,7 +760,7 @@ def main():
     (OUT / "product_discovery_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if selected:
         (OUT / "selected_product.json").write_text(json.dumps(selected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Scanned {len(products)} Markaz Pakistan products. Selected: {selected_id or 'NONE'}")
+    print(f"Scanned {catalogue_size} Markaz Pakistan products ({len(products)} after quality filter). Selected: {selected_id or 'NONE'}")
 
 if __name__ == "__main__":
     main()

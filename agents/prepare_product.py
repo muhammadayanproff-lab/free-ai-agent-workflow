@@ -6,6 +6,9 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
+BAD_IMAGE = re.compile(r"logo|icon|sprite|banner|avatar|flag|payment|badge|favicon|placeholder|loader|\.svg|\.gif", re.I)
+
+
 class DetailParser(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -102,19 +105,24 @@ def main():
     if not isinstance(offers, dict):
         offers = {}
 
-    images = product.get("image", [])
-    if isinstance(images, str):
-        images = [images]
-    images = [urllib.parse.urljoin(product_url, value) for value in images if isinstance(value, str)]
+    json_images = product.get("image", [])
+    if isinstance(json_images, str):
+        json_images = [json_images]
+    json_images = [urllib.parse.urljoin(product_url, value) for value in json_images if isinstance(value, str)]
+    # Priority: the selected listing's own photos, then structured product data, then og:image,
+    # then other page images. Unrelated page images (logos, banners, recommended items) are filtered.
+    images = [str(u) for u in images_from_listing if isinstance(u, str)]
+    images.extend(json_images)
+    og_image = parser.meta.get("og:image", "")
+    if og_image:
+        images.append(urllib.parse.urljoin(product_url, og_image))
     images.extend(parser.images)
     if image_override.startswith("https://"):
         images.insert(0, image_override)
-    og_image = parser.meta.get("og:image", "")
-    if og_image:
-        images.insert(0, urllib.parse.urljoin(product_url, og_image))
     unique_images = []
     for image in images:
-        if image.startswith("https://") and image not in unique_images:
+        if (image.startswith("https://") and image not in unique_images
+                and not BAD_IMAGE.search(urllib.parse.urlparse(image).path)):
             unique_images.append(image)
 
     title = product.get("name") or parser.meta.get("og:title") or parser.meta.get("twitter:title", "") or title_override
@@ -137,7 +145,7 @@ def main():
     output = Path("source_product_images")
     output.mkdir(exist_ok=True)
     saved = []
-    for index, url in enumerate(unique_images[:8], start=1):
+    for index, url in enumerate(unique_images[:10], start=1):
         try:
             image_request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(image_request, timeout=35) as response:
@@ -168,7 +176,7 @@ def main():
         "json_ld_product_data": product,
         "page_text_excerpt": text_excerpt,
         "discovery_assessment": selected.get("research_assessment", {}),
-        "image_urls": unique_images[:8],
+        "image_urls": unique_images[:10],
         "local_image_files": saved,
         "catalog_source": "Public Markaz Pakistan Shop listing and product page",
         "cod_confirmed_by_owner": False,

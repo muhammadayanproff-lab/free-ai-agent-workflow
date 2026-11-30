@@ -65,8 +65,9 @@ def main():
     for index, path in enumerate(generated, 1):
         result.append({"choice": f"concept_{index}", "type": "AI concept",
                        "file": str(path), "url": upload(path, cloud, key, secret)})
-    path = originals[0]
-    result.append({"choice": "original_1", "type": "Original Markaz product photo",
+    reference = Path("product_data/reference_primary.jpg")
+    path = reference if reference.is_file() else originals[0]
+    result.append({"choice": "original_1", "type": "Original Markaz product photo (reference)",
                    "file": str(path), "url": upload(path, cloud, key, secret)})
     Path("campaign_media_urls.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
