@@ -119,6 +119,7 @@ jobs:
           DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           DASHSCOPE_API_BASE: ${{ secrets.DASHSCOPE_API_BASE }}
           QWEN_IMAGE_MODEL: qwen-image-3.0-pro
+          SDCPP_BASE_URL: ${{ secrets.SDCPP_BASE_URL }}
         run: python agents/image_campaign_creator.py
       - name: Analyze original product photos and create one video prompt
         env:
