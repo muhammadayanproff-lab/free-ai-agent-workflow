@@ -6,8 +6,12 @@ Per concept the order is:
   2. Otherwise: the real product cut out of the supplier photo, placed on a new backdrop.
 The report records which method produced every image. Nothing is invented.
 """
+import base64
 import json
+import mimetypes
 import os
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from PIL import Image
@@ -89,6 +93,41 @@ def _verify(reference_path, candidate_path):
     return answer
 
 
+def qwen_image_generate(prompt, reference_path, timeout=600):
+    """Generate/edit with Qwen-Image 3.0 through Alibaba Model Studio; optional provider."""
+    api_key = os.getenv("DASHSCOPE_API_KEY", "").strip()
+    api_base = os.getenv("DASHSCOPE_API_BASE", "").strip().rstrip("/")
+    if not api_key or not api_base:
+        return None, None
+    mime, _ = mimetypes.guess_type(str(reference_path))
+    if not mime or not mime.startswith("image/"):
+        mime = "image/png"
+    encoded = base64.b64encode(Path(reference_path).read_bytes()).decode("ascii")
+    payload = {
+        "model": os.getenv("QWEN_IMAGE_MODEL", "qwen-image-3.0-pro"),
+        "input": {"messages": [{"role": "user", "content": [
+            {"image": f"data:{mime};base64,{encoded}"},
+            {"text": prompt}
+        ]}]},
+        "parameters": {"prompt_extend": True, "watermark": False, "size": "1024*1280"}
+    }
+    request = urllib.request.Request(
+        api_base + "/services/aigc/multimodal-generation/generation",
+        data=json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        image_url = result["output"]["choices"][0]["message"]["content"][0]["image"]
+        with urllib.request.urlopen(image_url, timeout=timeout) as response:
+            image_bytes = response.read()
+        return image_bytes, payload["model"]
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError) as exc:
+        print(f"Qwen image generation unavailable: {exc}")
+        return None, None
+
+
 def _generative(concept, reference_512, reference_full, work_path):
     """Try reference-guided AI renders. Returns (path, method, verification) or (None, ..., None)."""
     prompt = concept["render_prompt"] + (" Output a photorealistic 4:5 portrait commercial photograph. "
@@ -97,6 +136,9 @@ def _generative(concept, reference_512, reference_full, work_path):
     data, model = gemini_image(prompt.replace("image 0", "the attached real product photo"), [reference_full])
     if data:
         attempts.append((data, f"gemini-image:{model}"))
+    data, model = qwen_image_generate(prompt.replace("image 0", "the attached real product photo"), reference_full)
+    if data:
+        attempts.append((data, f"qwen-image:{model}"))
     refs = [("reference.png", Path(reference_512).read_bytes())]
     data, model = cloudflare_flux(prompt, refs, width=1024, height=1280)
     if data:
