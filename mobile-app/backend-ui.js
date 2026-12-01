@@ -20,7 +20,7 @@
     let el = $(id);
     if (!el) {
       el = document.createElement("div"); el.id = id; el.className = "section";
-      const page = id === "liveRuns" ? $("home") : id === "customSchedules" ? $("schedules") : $("library");
+      const page = id === "liveRuns" || id === "todayCompleted" ? $("home") : id === "customSchedules" ? $("schedules") : $("library");
       page.appendChild(el);
     }
     el.innerHTML = '<div class="head"><div><h3>' + title + '</h3><div class="sub">' + subtitle + '</div></div><button class="btn secondary" onclick="refresh' + (id === "liveRuns" ? "Runs" : id === "customSchedules" ? "Schedules" : "Artifacts") + '()">Refresh</button></div>';
