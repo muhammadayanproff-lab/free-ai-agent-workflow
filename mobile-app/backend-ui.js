@@ -97,7 +97,7 @@
       });
     });
     document.querySelectorAll("#agentGrid .agent").forEach((card, i) => {
-      const key = (window.agents && window.agents[i]) ? window.agents[i][4] : "";
+      const key = (typeof agents !== 'undefined' && agents[i]) ? agents[i][4] : "";
       const button = card.querySelector("button");
       if (button && key) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(key); }
     });
@@ -106,6 +106,6 @@
       if (button.dataset.page === "schedules") window.refreshSchedules();
       if (button.dataset.page === "library") window.refreshArtifacts();
     }));
-    if (window.cfg && cfg.token) window.refreshBackendViews();
+    if (typeof cfg !== 'undefined' && cfg.token) window.refreshBackendViews();
   });
 })();
