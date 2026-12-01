@@ -27,6 +27,7 @@ CATEGORIES = [
 ]
 MAX_PAGES = int(os.getenv("MARKAZ_MAX_PAGES_PER_CATEGORY", "3"))
 MAX_PRODUCTS_PER_PAGE = 20
+OWNER_INSTRUCTION = os.getenv("AGENT_INSTRUCTION", "").strip()[:1200]
 
 class ListingParser(HTMLParser):
     def __init__(self):
@@ -170,6 +171,7 @@ common price bands, reviews/complaints, and whether these are easy to demonstrat
 Prefer Pakistan sources, Pakistani retailers, local marketplaces, public social posts/videos and recent pages.
 Do not invent sales, order counts, ad spend, ROAS, or viral metrics. State when results are not available.
 Return a concise research memo with source titles, URLs and dates. Separate facts from hypotheses.
+OWNER TASK INSTRUCTION (follow when compatible with factuality and safety rules): {OWNER_INSTRUCTION or "No additional owner instruction."}
 PRODUCT CANDIDATES:
 {json.dumps([{"id":p["product_id"],"title":p["title"],"price_pkr":p["price_pkr"],"category":p["category"],"url":p["product_url"]} for p in search_sample],ensure_ascii=False)}
 """
