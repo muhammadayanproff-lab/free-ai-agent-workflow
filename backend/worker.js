@@ -35,7 +35,7 @@ async function gh(env, path, method = "GET", body) {
 }
 function validSchedule(s) {
   return s && typeof s.name === "string" && s.name.trim().length > 0 &&
-    typeof s.agent === "string" && !!AGENTS[s.agent] &&
+    typeof s.agent === "string" && ["product_discovery", "campaign_assets"].includes(s.agent) &&
     typeof s.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time) &&
     Array.isArray(s.days) && s.days.length > 0 &&
     s.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6);
