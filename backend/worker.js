@@ -1,8 +1,8 @@
 const API_VERSION = "2022-11-28";
 const REPO = "muhammadayanproff-lab/free-ai-agent-workflow";
 const AGENTS = {
-  product_discovery: { name: "Pakistan Product Discovery", workflow: "product_discovery.yml" },
-  campaign_assets: { name: "Prepare Product Campaign Assets", workflow: "campaign_assets.yml" },
+  product_discovery: { name: "Pakistan Product Discovery", workflow: "product_discovery.yml", manual: true },
+  campaign_assets: { name: "Prepare Product Campaign Assets", workflow: "campaign_assets.yml", manual: true },
   meta_publisher: { name: "Publish Approved Campaign", workflow: "meta_publisher.yml" },
   video_upload_watcher: { name: "Watch Uploaded Campaign Video", workflow: "video_upload_watcher.yml" }
 };
@@ -125,6 +125,7 @@ export default {
       if (start && request.method === "POST") {
         const a = AGENTS[start[1]];
         if (!a) return cors(json({ error: "Unknown agent" }, 404));
+        if (!a.manual) return cors(json({ error: "This workflow is event-driven and cannot be started manually. Use its approval or automatic trigger." }, 409));
         await gh(env, "/actions/workflows/" + a.workflow + "/dispatches", "POST", { ref: "main" });
         return cors(json({ started: true, agent: start[1] }, 202));
       }
