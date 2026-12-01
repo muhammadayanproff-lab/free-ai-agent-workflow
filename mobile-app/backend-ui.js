@@ -158,7 +158,23 @@
   window.refreshBackendViews = async function () {
     await Promise.all([window.refreshRuns(), window.refreshSchedules(), window.refreshArtifacts()]);
   };
+  function updateNextRun() {
+    const target = $("nextRunValue");
+    if (!target) return;
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
+    const today = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
+    const anchor = Date.UTC(2026, 10, 26);
+    const diff = Math.floor((today - anchor) / 86400000);
+    let add = ((2 - (diff % 2)) % 2);
+    if (add < 0) add += 2;
+    if (add === 0 && (Number(p.hour) > 14 || Number(p.hour) === 14)) add = 2;
+    const next = new Date(today + add * 86400000);
+    const dateLabel = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(next);
+    target.textContent = dateLabel + " · 2:00 PM Pakistan time";
+  }
   document.addEventListener("DOMContentLoaded", function () {
+    updateNextRun();
     const search = $("search");
     if (search) search.addEventListener("input", function () {
       document.querySelectorAll("#agentGrid .agent").forEach(card => {
