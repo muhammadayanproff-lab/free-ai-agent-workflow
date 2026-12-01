@@ -1,0 +1,14 @@
+name = "free-ai-agent-backend"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[durable_objects.bindings]]
+name = "SCHEDULES"
+class_name = "ScheduleStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScheduleStore"]
