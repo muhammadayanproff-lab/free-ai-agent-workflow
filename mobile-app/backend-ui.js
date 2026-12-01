@@ -204,7 +204,18 @@
           const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
           const agent = typeof agents !== "undefined" ? agents.find(a => a[1] === title) : null;
           const button = card.querySelector("button");
-          if (button && agent) { if (agent[5] === "meta_publisher") { button.textContent = "Owner approval required"; button.disabled = true; } else if (agent[5] === "video_upload_watcher") { button.textContent = "Upload event triggered"; button.disabled = true; } else if (agent[5] === "product_discovery" || agent[5] === "campaign_assets") { button.textContent = "Run containing workflow"; button.disabled = false; button.onclick = () => window.startAgent(agent[5]); } else { button.textContent = "Manual start unavailable"; button.disabled = true; } }
+          if (button && agent) {
+            let label = "Manual start unavailable", disabled = true, action = null;
+            if (agent[5] === "meta_publisher") label = "Owner approval required";
+            else if (agent[5] === "video_upload_watcher") label = "Upload event triggered";
+            else if (agent[5] === "product_discovery" || agent[5] === "campaign_assets") {
+              label = "Run containing workflow"; disabled = false;
+              action = () => window.startAgent(agent[5]);
+            }
+            if (button.textContent !== label) button.textContent = label;
+            if (button.disabled !== disabled) button.disabled = disabled;
+            if (action) button.onclick = action;
+          }
         });
       };
       new MutationObserver(bindAgentControls).observe(grid, { childList: true, subtree: true });
