@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.util.Base64;
 import android.graphics.Color;
 import android.view.Window;
+import androidx.fragment.app.FragmentActivity;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
@@ -25,7 +26,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import java.util.concurrent.Executor;
 
-public class MainActivity extends Activity {
+public class MainActivity extends FragmentActivity {
     private static final String KEY_ALIAS = "free_ai_agent_backend_key";
     private WebView webView;
     private BiometricPrompt biometricPrompt;
