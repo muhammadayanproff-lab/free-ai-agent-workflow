@@ -64,22 +64,22 @@ async function testConnection(){try{const d=await api('/health');document.getEle
 async function refreshLive(){const d=await api('/runs');const host=document.querySelector('#home .card');if(host)host.insertAdjacentHTML('beforeend','<hr style="border:0;border-top:1px solid var(--line);margin:13px 0"><b>Recent workflow runs</b>'+((d.runs||[]).slice(0,6).map(x=>'<p class="sub">'+String(x.name||'Workflow')+' — '+x.status+' / '+(x.conclusion||'running')+'</p>').join('')||'<p class="sub">No runs yet.</p>'));}
 
 const agents=[
-['🔎','Product Researcher','Finds products and researches the Pakistan market.','researcher.py','product_discovery.yml'],
-['📦','Product Preparation','Verifies listings and downloads original product photos.','prepare_product.py','campaign_assets.yml'],
-['🖼️','Product Reference','Selects reference photos and product identity details.','product_reference.py','campaign_assets.yml'],
-['⭐','Product Scoring','Scores and ranks product opportunities.','product_scoring.py','product_discovery.yml'],
-['📊','Market Analysis','Analyzes demand, competitors and creative examples.','market_analysis.py','campaign_assets.yml'],
-['✍️','Campaign Copywriter','Creates SEO content and platform captions.','campaign_copywriter.py','campaign_assets.yml'],
-['🎨','Image Campaign Creator','Creates product campaign image concepts.','image_campaign_creator.py','campaign_assets.yml'],
-['🪄','Image Tools','Image processing and editing utilities.','image_tools.py','campaign_assets.yml'],
-['🎬','Video Prompt Agent','Prepares video prompts from product visuals.','video_prompt_agent.py','campaign_assets.yml'],
-['📹','Video Upload Watcher','Checks uploaded campaign videos.','video_upload_watcher.py','video_upload_watcher.yml'],
-['⚙️','Video Upload Setup','Configures the upload process.','configure_video_upload.py','configure_video_upload.yml'],
-['☁️','Campaign Media Uploader','Uploads campaign media to Cloudinary.','cloudinary_campaign_uploader.py','campaign_assets.yml'],
-['📣','Meta Publisher','Publishes approved content to Instagram and Facebook.','meta_publisher.py','meta_publisher.yml'],
-['✅','Meta Validator','Checks Meta publishing credentials.','validate_meta.py','validate_meta.yml'],
-['🧠','AI Clients','Connects agents to configured AI providers.','ai_clients.py','campaign_assets.yml'],
-['🔁','Local LLM & Fallback','Provides local model and fallback logic.','local_llm.py · llm_fallback.py','campaign_assets.yml']
+['🔎','Product Researcher','Finds products and researches the Pakistan market.','researcher.py','product_discovery.yml', 'product_discovery'],
+['📦','Product Preparation','Verifies listings and downloads original product photos.','prepare_product.py','campaign_assets.yml', 'campaign_assets'],
+['🖼️','Product Reference','Selects reference photos and product identity details.','product_reference.py','campaign_assets.yml', 'campaign_assets'],
+['⭐','Product Scoring','Scores and ranks product opportunities.','product_scoring.py','product_discovery.yml', 'product_discovery'],
+['📊','Market Analysis','Analyzes demand, competitors and creative examples.','market_analysis.py','campaign_assets.yml', 'campaign_assets'],
+['✍️','Campaign Copywriter','Creates SEO content and platform captions.','campaign_copywriter.py','campaign_assets.yml', 'campaign_assets'],
+['🎨','Image Campaign Creator','Creates product campaign image concepts.','image_campaign_creator.py','campaign_assets.yml', 'campaign_assets'],
+['🪄','Image Tools','Image processing and editing utilities.','image_tools.py','campaign_assets.yml', 'campaign_assets'],
+['🎬','Video Prompt Agent','Prepares video prompts from product visuals.','video_prompt_agent.py','campaign_assets.yml', 'campaign_assets'],
+['📹','Video Upload Watcher','Checks uploaded campaign videos.','video_upload_watcher.py','video_upload_watcher.yml', 'video_upload_watcher'],
+['⚙️','Video Upload Setup','Configures the upload process.','configure_video_upload.py','configure_video_upload.yml', 'null'],
+['☁️','Campaign Media Uploader','Uploads campaign media to Cloudinary.','cloudinary_campaign_uploader.py','campaign_assets.yml', 'campaign_assets'],
+['📣','Meta Publisher','Publishes approved content to Instagram and Facebook.','meta_publisher.py','meta_publisher.yml', 'meta_publisher'],
+['✅','Meta Validator','Checks Meta publishing credentials.','validate_meta.py','validate_meta.yml', 'null'],
+['🧠','AI Clients','Connects agents to configured AI providers.','ai_clients.py','campaign_assets.yml', 'campaign_assets'],
+['🔁','Local LLM & Fallback','Provides local model and fallback logic.','local_llm.py · llm_fallback.py','campaign_assets.yml', 'campaign_assets'],
 ];
 function openWorkflow(file){window.location.href='https://github.com/'+repo+'/actions/workflows/'+file}
 function renderAgents(){const q=document.getElementById('search').value.toLowerCase();document.getElementById('agentGrid').innerHTML=agents.filter(a=>a.join(' ').toLowerCase().includes(q)).map(a=>'<article class="card agent"><div class="item"><span style="font-size:22px">'+a[0]+'</span><span class="state">Status: backend pending</span></div><h4>'+a[1]+'</h4><p>'+a[2]+'</p><p style="margin-top:7px">'+a[3]+'</p><button class="btn secondary" onclick="openWorkflow(\''+a[4]+'\')">Open related workflow ↗</button></article>').join('')}
