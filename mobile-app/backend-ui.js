@@ -78,6 +78,9 @@
     try {
       const data = await call("/runs");
       const latestRuns = data.runs || [];
+      const runningCount = latestRuns.filter(item => item.status === "in_progress" || item.status === "queued").length;
+      const stats = document.querySelectorAll("#home .stat b");
+      if (stats[2]) stats[2].textContent = String(runningCount);
       if (typeof agents !== "undefined") {
         document.querySelectorAll("#agentGrid .agent").forEach(card => {
           const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
@@ -90,7 +93,7 @@
             video_upload_watcher: "Watch for Uploaded Campaign Video",
             meta_publisher: "Publish Approved Campaign to Instagram and Facebook"
           };
-          const run = latestRuns.find(item => item.name === workflowNames[agent[4]]);
+          const run = latestRuns.find(item => item.name === workflowNames[agent[5]]);
           state.textContent = run ? (run.status === "completed" ? (run.conclusion || "completed") : run.status) : "No recent run";
         });
       }
@@ -135,7 +138,13 @@
       if (name === null) return;
       const time = prompt("Time in 24-hour format (HH:MM):", current.time);
       if (time === null) return;
-      await call("/schedules/" + encodeURIComponent(id), "PUT", { name: name, time: time });
+      const daysText = prompt("Weekdays as numbers 0-6 (Sun=0, Mon=1 ... Sat=6), comma separated:", (current.days || []).join(","));
+      if (daysText === null) return;
+      const days = daysText.split(",").map(x => Number(x.trim())).filter(Number.isInteger);
+      if (!days.length || days.some(x => x < 0 || x > 6)) throw new Error("Weekdays must be numbers 0-6.");
+      const enabledText = prompt("Enabled? Type yes or no:", current.enabled === false ? "no" : "yes");
+      if (enabledText === null) return;
+      await call("/schedules/" + encodeURIComponent(id), "PUT", { name: name, time: time, days: days, enabled: enabledText.toLowerCase() !== "no" });
       await window.refreshSchedules();
     } catch (e) { alert(e.message); }
   };
@@ -189,7 +198,7 @@
           const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
           const agent = typeof agents !== "undefined" ? agents.find(a => a[1] === title) : null;
           const button = card.querySelector("button");
-          if (button && agent) { if (agent[4] === "meta_publisher") { button.textContent = "Owner approval required"; button.disabled = true; } else if (agent[4] === "video_upload_watcher") { button.textContent = "Upload event triggered"; button.disabled = true; } else { button.textContent = "Run containing workflow"; button.disabled = false; button.onclick = () => window.startAgent(agent[4]); } }
+          if (button && agent) { if (agent[5] === "meta_publisher") { button.textContent = "Owner approval required"; button.disabled = true; } else if (agent[5] === "video_upload_watcher") { button.textContent = "Upload event triggered"; button.disabled = true; } else if (agent[5] === "product_discovery" || agent[5] === "campaign_assets") { button.textContent = "Run containing workflow"; button.disabled = false; button.onclick = () => window.startAgent(agent[5]); } else { button.textContent = "Manual start unavailable"; button.disabled = true; } }
         });
       };
       new MutationObserver(bindAgentControls).observe(grid, { childList: true, subtree: true });
