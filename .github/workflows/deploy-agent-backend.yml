@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler deploy 2>&1 | tee deploy.log
-          URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' deploy.log | tail -n 1 || true)
+          URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | tail -n 1 || true)
           if [ -z "$URL" ]; then
             echo "Could not detect workers.dev URL in Wrangler output."
             exit 1
