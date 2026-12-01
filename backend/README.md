@@ -2,13 +2,18 @@
 
 This is a separate API for the Android app. It does not modify the existing Cloudflare Pages site.
 
-## Required Cloudflare setup
-1. Create a Worker named `free-ai-agent-backend` and deploy this directory with Wrangler.
-2. In Cloudflare, create a separate API token with Account > Workers Scripts > Edit (and account read access if requested). Add it to GitHub repository Actions secrets as `CLOUDFLARE_WORKERS_API_TOKEN`. Keep the existing `CLOUDFLARE_API_TOKEN` for its current Cloudflare Images use. Confirm `CLOUDFLARE_ACCOUNT_ID` is the same account where you want the Worker deployed.\n3. Create a GitHub fine-grained token for `muhammadayanproff-lab/free-ai-agent-workflow` with Actions: Read and write; Metadata: Read. Do not put it in the Android APK.
-4. Add Worker secrets:
-   - `GITHUB_TOKEN`: the fine-grained GitHub token
-   - `APP_API_TOKEN`: a long random secret used by the Android app
-5. Deploy the Worker and set its URL and app token in the Android app configuration.
+## Required account setup
+
+The repository deployment workflow provisions Worker secrets automatically. Add these GitHub repository Actions secrets (Settings -> Secrets and variables -> Actions):
+
+1. `CLOUDFLARE_WORKERS_API_TOKEN`: Cloudflare API token with Account > Workers Scripts > Edit permission.
+2. `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID for the target account.
+3. `AGENT_BACKEND_GITHUB_TOKEN`: GitHub fine-grained token scoped to this repository with Actions: Read and write, Metadata: Read.
+4. `AGENT_APP_API_TOKEN`: a long random app-only bearer token (at least 32 random characters). Keep a copy; you must enter the same value into the Android app.
+
+Do not reuse the existing `CLOUDFLARE_API_TOKEN` used by campaign image services. The deploy workflow uses the dedicated Workers token, deploys the Worker, and sets `GITHUB_TOKEN` and `APP_API_TOKEN` as Cloudflare Worker secrets. It does not modify the existing Cloudflare Pages site.
+
+After the workflow succeeds, its deployment log shows the Worker HTTPS URL. Enter that URL and the exact `AGENT_APP_API_TOKEN` value in the Android app Setup page.
 
 ## API
 - `GET /health`, `GET /agents`, `GET /runs`, `GET /runs/{id}/jobs`, `GET /jobs/{id}/logs`, `GET /artifacts`, `GET /artifacts/{id}/download`
