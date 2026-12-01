@@ -26,6 +26,27 @@
     el.innerHTML = '<div class="head"><div><h3>' + title + '</h3><div class="sub">' + subtitle + '</div></div><button class="btn secondary" onclick="refresh' + (id === "liveRuns" ? "Runs" : id === "customSchedules" ? "Schedules" : "Artifacts") + '()">Refresh</button></div>';
     return el;
   }
+  window.prepareCommand = async function () {
+    const instruction = $("command").value.trim();
+    const agent = $("commandAgent").value;
+    if (!instruction) { alert("Agent instruction likho."); return; }
+    try {
+      await call("/commands", "POST", { agent: agent, instruction: instruction });
+      $("commandMsg").textContent = "Instruction accepted. GitHub Actions run is being created.";
+      $("command").value = "";
+      await window.refreshRuns();
+    } catch (e) { $("commandMsg").textContent = e.message; alert(e.message); }
+  };
+  window.downloadArtifact = async function (id) {
+    try {
+      const response = await fetch(cfg.url + "/artifacts/" + id + "/download", { headers: { "Authorization": "Bearer " + cfg.token } });
+      if (!response.ok) throw new Error("Download failed: " + response.status);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a"); link.href = url; link.download = "workflow-artifact-" + id + ".zip";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    } catch (e) { alert(e.message); }
+  };
   window.startAgent = async function (key) {
     try { await call("/agents/" + key + "/start", "POST", {}); alert("Workflow start request accepted by backend."); await window.refreshRuns(); }
     catch (e) { alert(e.message); }
@@ -81,7 +102,7 @@
       host.insertAdjacentHTML("beforeend", (data.artifacts || []).map(a =>
         '<div class="card workflow"><div class="item"><div><strong>' + safe(a.name) + '</strong><small>' +
         safe(new Date(a.created_at).toLocaleString()) + ' · ' + Math.round((a.size_in_bytes || 0) / 1024) + ' KB</small></div>' +
-        '<a class="tag" href="' + safe(cfg.url + "/artifacts/" + a.id + "/download") + '" target="_blank">Download ZIP ↗</a></div></div>'
+        '<button class="btn secondary" onclick="downloadArtifact(' + Number(a.id) + ')">Download ZIP</button></div></div>'
       ).join("") || '<div class="empty">No saved artifacts found.</div>');
     } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
   };
