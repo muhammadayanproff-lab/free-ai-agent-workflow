@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 const API_VERSION = "2022-11-28";
 const REPO = "muhammadayanproff-lab/free-ai-agent-workflow";
 const AGENTS = {
@@ -52,8 +53,8 @@ async function dispatchSchedule(env, s) {
   const a = AGENTS[s.agent];
   await gh(env, "/actions/workflows/" + a.workflow + "/dispatches", "POST", { ref: "main" });
 }
-export class ScheduleStore {
-  constructor(state, env) { this.state = state; this.env = env; }
+export class ScheduleStore extends DurableObject {
+  constructor(state, env) { super(state, env); this.state = state; this.env = env; }
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/__tick" && request.headers.get("x-internal-tick") === "1") {
