@@ -93,8 +93,10 @@
       host.insertAdjacentHTML("beforeend", (data.schedules || []).map(s =>
         '<div class="card workflow"><div class="item"><div><strong>' + safe(s.name) + '</strong><small>' +
         safe(s.agent) + ' · ' + safe(s.time) + ' PKT · days ' + safe((s.days || []).join(", ")) +
-        '</small></div><button class="btn warn" onclick="deleteSchedule(\'' + safe(s.id) + '\')">Delete</button></div></div>'
+        '</small></div><div class="actions"><button class="btn secondary" data-edit="' + safe(s.id) + '">Edit</button><button class="btn warn" data-delete="' + safe(s.id) + '">Delete</button></div></div></div>'
       ).join("") || '<div class="empty">No custom schedules have been added.</div>');
+      host.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => window.editSchedule(b.dataset.edit));
+      host.querySelectorAll("[data-delete]").forEach(b => b.onclick = () => window.deleteSchedule(b.dataset.delete));
     } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
   };
   window.addSchedule = async function () {
