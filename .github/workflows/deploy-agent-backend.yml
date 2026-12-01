@@ -16,11 +16,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install Wrangler
+        working-directory: backend
+        run: npm install --no-save wrangler@4
       - name: Deploy backend Worker
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: "backend"
-          wranglerVersion: "4.0.0"
-          command: deploy
+        working-directory: backend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Set backend secrets on Worker
+        working-directory: backend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKEND_GITHUB_TOKEN: ${{ secrets.AGENT_BACKEND_GITHUB_TOKEN }}
+          BACKEND_APP_TOKEN: ${{ secrets.AGENT_APP_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKEND_GITHUB_TOKEN"
+          test -n "$BACKEND_APP_TOKEN"
+          printf '%s' "$BACKEND_GITHUB_TOKEN" | npx wrangler secret put GITHUB_TOKEN
+          printf '%s' "$BACKEND_APP_TOKEN" | npx wrangler secret put APP_API_TOKEN
