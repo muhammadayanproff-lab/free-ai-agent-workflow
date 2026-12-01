@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   function safe(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
   async function call(path, method, body) {
-    if (!window.cfg || !cfg.url || !cfg.token) throw new Error("Backend connection is not configured. Open Setup.");
+    if (typeof cfg === "undefined" || !cfg.url || !cfg.token) throw new Error("Backend connection is not configured. Open Setup.");
     const response = await fetch(cfg.url + path, {
       method: method || "GET",
       headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" },
