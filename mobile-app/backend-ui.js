@@ -44,7 +44,7 @@
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href = url; link.download = "workflow-artifact-" + id + ".zip";
-      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { alert(e.message); }
   };
   window.startAgent = async function (key) {
@@ -60,10 +60,10 @@
     try {
       const data = await call("/runs/" + runId + "/jobs");
       const jobs = data.jobs || [];
-      const summary = jobs.map(job => job.name + " — " + job.status + " / " + (job.conclusion || "running") + " (job " + job.id + ")").join("\\n");
+      const summary = jobs.map(job => job.name + " — " + job.status + " / " + (job.conclusion || "running") + " (job " + job.id + ")").join("\n");
       const selected = jobs.find(job => job.status === "completed") || jobs[0];
       if (!selected) { alert("No job details available."); return; }
-      const choice = confirm(summary + "\\n\\nOK = open first job logs; Cancel = close");
+      const choice = confirm(summary + "\n\nOK = open first job logs; Cancel = close");
       if (!choice) return;
       const response = await fetch(cfg.url + "/jobs/" + selected.id + "/logs", { headers: { "Authorization": "Bearer " + cfg.token } });
       if (!response.ok) throw new Error("Log request failed: " + response.status);
@@ -79,7 +79,13 @@
       const data = await call("/runs");
       const latestRuns = data.runs || [];
       const runningCount = latestRuns.filter(item => item.status === "in_progress" || item.status === "queued").length;
+      const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
+      const completedToday = latestRuns.filter(item => item.status === "completed" && item.completed_at &&
+        new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date(item.completed_at)) === todayKey);
       const stats = document.querySelectorAll("#home .stat b");
+      const todayHost = addSection("todayCompleted", "Completed today", "Successful and failed tasks finished today · Pakistan time");
+      todayHost.insertAdjacentHTML("beforeend", '<div class="card"><strong>' + completedToday.length + ' workflow runs completed today</strong>' +
+        (completedToday.slice(0, 5).map(item => '<p class="sub">' + safe(item.name || item.display_title) + ' · ' + safe(item.conclusion || "completed") + '</p>').join("") || '<p class="sub">No completed workflow runs recorded today yet.</p>') + '</div>');
       if (stats[2]) stats[2].textContent = String(runningCount);
       if (typeof agents !== "undefined") {
         document.querySelectorAll("#agentGrid .agent").forEach(card => {
