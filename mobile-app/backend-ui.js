@@ -1,0 +1,111 @@
+// Live backend controls for the Android dashboard.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  function safe(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+  async function call(path, method, body) {
+    if (!window.cfg || !cfg.url || !cfg.token) throw new Error("Backend connection is not configured. Open Setup.");
+    const response = await fetch(cfg.url + path, {
+      method: method || "GET",
+      headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || ("Request failed: " + response.status));
+    }
+    if ((response.headers.get("content-type") || "").includes("application/json")) return response.json();
+    return response;
+  }
+  function addSection(id, title, subtitle) {
+    let el = $(id);
+    if (!el) {
+      el = document.createElement("div"); el.id = id; el.className = "section";
+      const page = id === "liveRuns" ? $("home") : id === "customSchedules" ? $("schedules") : $("library");
+      page.appendChild(el);
+    }
+    el.innerHTML = '<div class="head"><div><h3>' + title + '</h3><div class="sub">' + subtitle + '</div></div><button class="btn secondary" onclick="refresh' + (id === "liveRuns" ? "Runs" : id === "customSchedules" ? "Schedules" : "Artifacts") + '()">Refresh</button></div>';
+    return el;
+  }
+  window.startAgent = async function (key) {
+    try { await call("/agents/" + key + "/start", "POST", {}); alert("Workflow start request accepted by backend."); await window.refreshRuns(); }
+    catch (e) { alert(e.message); }
+  };
+  window.stopRun = async function (id) {
+    if (!confirm("Stop this workflow run?")) return;
+    try { await call("/runs/" + id + "/cancel", "POST", {}); await window.refreshRuns(); }
+    catch (e) { alert(e.message); }
+  };
+  window.refreshRuns = async function () {
+    const host = addSection("liveRuns", "Live workflow runs", "Verified status from GitHub Actions");
+    try {
+      const data = await call("/runs");
+      host.insertAdjacentHTML("beforeend", (data.runs || []).slice(0, 15).map(r =>
+        '<div class="card workflow"><div class="item"><div><strong>' + safe(r.name || r.display_title) +
+        '</strong><small>' + safe(r.status) + ' · ' + safe(r.conclusion || "running") + ' · ' +
+        safe(new Date(r.created_at).toLocaleString()) + '</small></div>' +
+        (r.status === "in_progress" || r.status === "queued" ? '<button class="btn warn" onclick="stopRun(' + Number(r.id) + ')">Stop</button>' :
+        '<a class="tag" href="' + safe(r.html_url) + '" target="_blank">Details ↗</a>') + '</div></div>'
+      ).join("") || '<div class="empty">No workflow runs found.</div>');
+    } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
+  };
+  window.refreshSchedules = async function () {
+    const host = addSection("customSchedules", "Custom schedules", "Stored securely in the backend · Pakistan time");
+    try {
+      const data = await call("/schedules");
+      host.insertAdjacentHTML("beforeend", (data.schedules || []).map(s =>
+        '<div class="card workflow"><div class="item"><div><strong>' + safe(s.name) + '</strong><small>' +
+        safe(s.agent) + ' · ' + safe(s.time) + ' PKT · days ' + safe((s.days || []).join(", ")) +
+        '</small></div><button class="btn warn" onclick="deleteSchedule(\'' + safe(s.id) + '\')">Delete</button></div></div>'
+      ).join("") || '<div class="empty">No custom schedules have been added.</div>');
+    } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
+  };
+  window.addSchedule = async function () {
+    const name = $("newScheduleName").value.trim(), agent = $("newScheduleAgent").value, time = $("newScheduleTime").value;
+    const days = Array.from(document.querySelectorAll(".newDay:checked")).map(x => Number(x.value));
+    if (!name || !time || !days.length) { alert("Schedule name, time aur kam az kam aik day select karo."); return; }
+    try {
+      await call("/schedules", "POST", { name, agent, time, days, enabled: true });
+      $("newScheduleName").value = ""; document.querySelectorAll(".newDay").forEach(x => x.checked = false);
+      await window.refreshSchedules(); alert("Schedule saved.");
+    } catch (e) { alert(e.message); }
+  };
+  window.deleteSchedule = async function (id) {
+    if (!confirm("Delete this schedule?")) return;
+    try { await call("/schedules/" + encodeURIComponent(id), "DELETE"); await window.refreshSchedules(); }
+    catch (e) { alert(e.message); }
+  };
+  window.refreshArtifacts = async function () {
+    const host = addSection("liveArtifacts", "Saved workflow outputs", "Files generated by completed agents");
+    try {
+      const data = await call("/artifacts");
+      host.insertAdjacentHTML("beforeend", (data.artifacts || []).map(a =>
+        '<div class="card workflow"><div class="item"><div><strong>' + safe(a.name) + '</strong><small>' +
+        safe(new Date(a.created_at).toLocaleString()) + ' · ' + Math.round((a.size_in_bytes || 0) / 1024) + ' KB</small></div>' +
+        '<a class="tag" href="' + safe(cfg.url + "/artifacts/" + a.id + "/download") + '" target="_blank">Download ZIP ↗</a></div></div>'
+      ).join("") || '<div class="empty">No saved artifacts found.</div>');
+    } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
+  };
+  window.refreshBackendViews = async function () {
+    await Promise.all([window.refreshRuns(), window.refreshSchedules(), window.refreshArtifacts()]);
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    const search = $("search");
+    if (search) search.addEventListener("input", function () {
+      document.querySelectorAll("#agentGrid .agent").forEach(card => {
+        const show = card.textContent.toLowerCase().includes(search.value.toLowerCase());
+        card.style.display = show ? "" : "none";
+      });
+    });
+    document.querySelectorAll("#agentGrid .agent").forEach((card, i) => {
+      const key = (window.agents && window.agents[i]) ? window.agents[i][4] : "";
+      const button = card.querySelector("button");
+      if (button && key) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(key); }
+    });
+    document.querySelectorAll(".bottom button").forEach(button => button.addEventListener("click", function () {
+      if (!window.cfg || !cfg.token) return;
+      if (button.dataset.page === "schedules") window.refreshSchedules();
+      if (button.dataset.page === "library") window.refreshArtifacts();
+    }));
+    if (window.cfg && cfg.token) window.refreshBackendViews();
+  });
+})();
