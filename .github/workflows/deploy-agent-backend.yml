@@ -3,7 +3,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "backend/**"
+      - "backend/worker.js"
+      - "backend/wrangler.toml"
       - ".github/workflows/deploy-agent-backend.yml"
   workflow_dispatch:
 permissions:
