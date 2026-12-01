@@ -63,6 +63,20 @@ jobs:
           ARTIFACTS=$(curl --silent --show-error -H "$AUTH" "$WORKER_URL/artifacts")
           echo "Artifacts API response: $ARTIFACTS"
           printf '%s' "$ARTIFACTS" | jq -e '.artifacts'
+          ARTIFACT_ID=$(printf '%s' "$ARTIFACTS" | jq -r '.artifacts[0].id // empty')
+          if [ -n "$ARTIFACT_ID" ]; then
+            curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/artifacts/$ARTIFACT_ID/download" -o /tmp/agent-artifact.zip
+            test -s /tmp/agent-artifact.zip
+          fi
+          RUN_ID=$(printf '%s' "$RUNS" | jq -r '.runs[] | select(.status == "completed") | .id' | head -n 1)
+          if [ -n "$RUN_ID" ]; then
+            JOBS=$(curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/runs/$RUN_ID/jobs")
+            JOB_ID=$(printf '%s' "$JOBS" | jq -r '.jobs[0].id // empty')
+            if [ -n "$JOB_ID" ]; then
+              curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/jobs/$JOB_ID/logs" -o /tmp/agent-job.log
+              test -s /tmp/agent-job.log
+            fi
+          fi
           curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/schedules" | jq -e '.schedules'
           CREATED=$(curl --fail --silent --show-error -X POST -H "$AUTH" -H "Content-Type: application/json" -d '{"name":"__backend_smoke_test","agent":"product_discovery","time":"00:00","days":[0],"enabled":false}' "$WORKER_URL/schedules")
           ID=$(printf '%s' "$CREATED" | jq -r '.schedule.id')
