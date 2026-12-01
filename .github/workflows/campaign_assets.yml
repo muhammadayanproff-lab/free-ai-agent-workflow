@@ -10,6 +10,10 @@ on:
         description: "Optional Product Discovery run ID (leave blank to use the latest successful run)"
         required: false
         type: string
+      task_instruction:
+        description: "Optional owner instruction for the campaign copywriter"
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -132,6 +136,7 @@ jobs:
         run: python agents/video_prompt_agent.py
       - name: Write SEO package and four separate captions
         env:
+          AGENT_INSTRUCTION: ${{ inputs.task_instruction }}
           LOCAL_LLM_MODEL_PATH: models/qwen2.5-1.5b-instruct-q4_k_m.gguf
           LOCAL_LLM_THREADS: 4
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
