@@ -25,6 +25,7 @@ async function gh(env, path, method = "GET", body) {
       "Accept": "application/vnd.github+json",
       "Authorization": "Bearer " + env.GITHUB_TOKEN,
       "X-GitHub-Api-Version": API_VERSION,
+      "User-Agent": "Free-AI-Agent-Backend",
       ...(body ? { "Content-Type": "application/json" } : {})
     },
     body: body ? JSON.stringify(body) : undefined
