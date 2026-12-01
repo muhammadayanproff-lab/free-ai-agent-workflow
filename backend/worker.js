@@ -159,7 +159,7 @@ export default {
       const artifactDownload = path.match(/^\/artifacts\/(\d+)\/download$/);
       if (artifactDownload && request.method === "GET") {
         const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/artifacts/" + artifactDownload[1] + "/zip", {
-          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION },
+          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION, "User-Agent": "Free-AI-Agent-Backend" },
           redirect: "follow"
         });
         if (!res.ok) return cors(json({ error: "Artifact download failed: " + res.status }, res.status));
@@ -168,7 +168,7 @@ export default {
       const jobLogs = path.match(/^\/jobs\/(\d+)\/logs$/);
       if (jobLogs && request.method === "GET") {
         const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/jobs/" + jobLogs[1] + "/logs", {
-          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION },
+          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION, "User-Agent": "Free-AI-Agent-Backend" },
           redirect: "follow"
         });
         if (!res.ok) return cors(json({ error: "Job log retrieval failed: " + res.status }, res.status));
