@@ -113,6 +113,22 @@ export default {
       const path = url.pathname.replace(/\/$/, "") || "/";
       if (path === "/health") return cors(json({ ok: true, service: "free-ai-agent-backend" }));
       if (path === "/agents" && request.method === "GET") return cors(json({ agents: AGENTS }));
+      if (path === "/commands" && request.method === "POST") {
+        const input = await request.json();
+        const allowed = {
+          product_discovery: "product_discovery.yml",
+          campaign_assets: "campaign_assets.yml"
+        };
+        const workflow = allowed[input.agent];
+        const instruction = typeof input.instruction === "string" ? input.instruction.trim() : "";
+        if (!workflow) return cors(json({ error: "Only Product Discovery and Campaign Assets accept instructions." }, 400));
+        if (!instruction || instruction.length > 1200) return cors(json({ error: "Instruction must be 1-1200 characters." }, 400));
+        await gh(env, "/actions/workflows/" + workflow + "/dispatches", "POST", {
+          ref: "main",
+          inputs: { task_instruction: instruction }
+        });
+        return cors(json({ accepted: true, agent: input.agent, message: "Instruction accepted and workflow dispatch requested." }, 202));
+      }
       if (path === "/runs" && request.method === "GET") {
         const data = await gh(env, "/actions/runs?per_page=30");
         return cors(json({ runs: data.workflow_runs || [] }));
