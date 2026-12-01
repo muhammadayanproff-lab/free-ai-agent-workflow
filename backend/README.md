@@ -11,8 +11,8 @@ This is a separate API for the Android app. It does not modify the existing Clou
 5. Deploy the Worker and set its URL and app token in the Android app configuration.
 
 ## API
-- `GET /health`, `GET /agents`, `GET /runs`, `GET /artifacts`
-- `POST /agents/{product_discovery|campaign_assets|meta_publisher|video_upload_watcher}/start`
+- `GET /health`, `GET /agents`, `GET /runs`, `GET /runs/{id}/jobs`, `GET /jobs/{id}/logs`, `GET /artifacts`, `GET /artifacts/{id}/download`
+- `POST /agents/{product_discovery|campaign_assets}/start`\n- `POST /commands` with an allow-listed agent and an instruction of up to 1,200 characters
 - `POST /runs/{run_id}/cancel`
 - `GET/POST /schedules`, `PUT/DELETE /schedules/{id}`
 
