@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler deploy 2>&1 | tee deploy.log
-          URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | tail -n 1 || true)
+          URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' deploy.log | tail -n 1 || true)
           if [ -z "$URL" ]; then
             echo "Could not detect workers.dev URL in Wrangler output."
             exit 1
@@ -57,8 +57,12 @@ jobs:
           AUTH="Authorization: Bearer $APP_TOKEN"
           curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/health"
           curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/agents" | jq -e '.agents.product_discovery'
-          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/runs" | jq -e '.runs'
-          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/artifacts" | jq -e '.artifacts'
+          RUNS=$(curl --silent --show-error -H "$AUTH" "$WORKER_URL/runs")
+          echo "Runs API response: $RUNS"
+          printf '%s' "$RUNS" | jq -e '.runs'
+          ARTIFACTS=$(curl --silent --show-error -H "$AUTH" "$WORKER_URL/artifacts")
+          echo "Artifacts API response: $ARTIFACTS"
+          printf '%s' "$ARTIFACTS" | jq -e '.artifacts'
           curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/schedules" | jq -e '.schedules'
           CREATED=$(curl --fail --silent --show-error -X POST -H "$AUTH" -H "Content-Type: application/json" -d '{"name":"__backend_smoke_test","agent":"product_discovery","time":"00:00","days":[0],"enabled":false}' "$WORKER_URL/schedules")
           ID=$(printf '%s' "$CREATED" | jq -r '.schedule.id')
