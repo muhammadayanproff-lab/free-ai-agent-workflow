@@ -8,6 +8,11 @@ on:
       - "agents/product_scoring.py"
       - ".github/workflows/product_discovery.yml"
   workflow_dispatch:
+    inputs:
+      task_instruction:
+        description: "Optional owner instruction for this product research run"
+        required: false
+        type: string
   schedule:
     - cron: "0 9 * * *"
 permissions:
@@ -48,6 +53,7 @@ jobs:
           python-version: "3.11"
       - name: Research Pakistani market and crawl public Markaz Pakistan Shop products
         env:
+          AGENT_INSTRUCTION: ${{ inputs.task_instruction }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_TEXT_MODEL: gemini-4-hydrogen
