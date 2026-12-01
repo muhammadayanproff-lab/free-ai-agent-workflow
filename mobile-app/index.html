@@ -27,7 +27,7 @@
 <div class="head"><div><h3>Agent control room</h3><div class="sub">16 agents found in the repository</div></div></div>
 <input class="field" id="search" placeholder="Search agents...">
 <div class="agent-grid" id="agentGrid"></div>
-<div class="section"><div class="head"><div><h3>Give agents an instruction</h3><div class="sub">Command draft only — execution is not connected yet</div></div></div><div class="card"><textarea id="command" class="field" placeholder="Example: Research 10 trending kitchen products in Pakistan and prepare a shortlist..."></textarea><div class="actions" style="margin-top:10px"><button class="btn" onclick="prepareCommand()">Prepare command request ↗</button></div><p class="sub" id="commandMsg">This opens a GitHub request draft; it does not execute an agent until the secure command backend is installed.</p></div></div>
+<div class="section"><div class="head"><div><h3>Give agents an instruction</h3><div class="sub">Send an instruction to a supported agent</div></div></div><div class="card"><select id="commandAgent" class="field"><option value="product_discovery">Product Discovery agent</option><option value="campaign_assets">Campaign copywriter</option></select><textarea id="command" class="field" placeholder="Example: Research 10 trending kitchen products in Pakistan and prepare a shortlist..."></textarea><div class="actions" style="margin-top:10px"><button class="btn" onclick="prepareCommand()">Send instruction</button></div><p class="sub" id="commandMsg">Only approved agent workflows are dispatched. No arbitrary shell commands are accepted.</p></div></div>
 </section>
 
 <section class="page" id="schedules">
