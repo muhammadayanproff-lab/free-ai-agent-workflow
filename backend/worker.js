@@ -53,9 +53,13 @@ async function dispatchSchedule(env, s) {
   await gh(env, "/actions/workflows/" + a.workflow + "/dispatches", "POST", { ref: "main" });
 }
 export class ScheduleStore {
-  constructor(state) { this.state = state; }
+  constructor(state, env) { this.state = state; this.env = env; }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/__tick" && request.headers.get("x-internal-tick") === "1") {
+      await this.due(new Date());
+      return json({ ticked: true });
+    }
     const schedules = await this.state.storage.get("schedules") || [];
     if (request.method === "GET") return json({ schedules });
     if (request.method === "POST") {
@@ -140,7 +144,6 @@ export default {
   },
   async scheduled(controller, env) {
     const id = env.SCHEDULES.idFromName("main");
-    await env.SCHEDULES.get(id).fetch("https://schedule-store/tick", { method: "POST" });
     const stub = env.SCHEDULES.get(id);
     // The durable object checks each schedule against Pakistan local time.
     await stub.fetch("https://schedule-store/__tick", { method: "POST", headers: { "x-internal-tick": "1" } });
