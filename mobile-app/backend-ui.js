@@ -77,6 +77,23 @@
     const host = addSection("liveRuns", "Live workflow runs", "Verified status from GitHub Actions");
     try {
       const data = await call("/runs");
+      const latestRuns = data.runs || [];
+      if (typeof agents !== "undefined") {
+        document.querySelectorAll("#agentGrid .agent").forEach(card => {
+          const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
+          const agent = agents.find(a => a[1] === title);
+          const state = card.querySelector(".state");
+          if (!agent || !state) return;
+          const workflowNames = {
+            product_discovery: "Pakistan Product Discovery",
+            campaign_assets: "Prepare Product Campaign Assets",
+            video_upload_watcher: "Watch for Uploaded Campaign Video",
+            meta_publisher: "Publish Approved Campaign to Instagram and Facebook"
+          };
+          const run = latestRuns.find(item => item.name === workflowNames[agent[4]]);
+          state.textContent = run ? (run.status === "completed" ? (run.conclusion || "completed") : run.status) : "No recent run";
+        });
+      }
       host.insertAdjacentHTML("beforeend", (data.runs || []).slice(0, 15).map(r =>
         '<div class="card workflow"><div class="item"><div><strong>' + safe(r.name || r.display_title) +
         '</strong><small>' + safe(r.status) + ' · ' + safe(r.conclusion || "running") + ' · ' +
@@ -149,6 +166,19 @@
         card.style.display = show ? "" : "none";
       });
     });
+    const grid = $("agentGrid");
+    if (grid && typeof MutationObserver !== "undefined") {
+      const bindAgentControls = function () {
+        grid.querySelectorAll(".agent").forEach(card => {
+          const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
+          const agent = typeof agents !== "undefined" ? agents.find(a => a[1] === title) : null;
+          const button = card.querySelector("button");
+          if (button && agent) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(agent[4]); }
+        });
+      };
+      new MutationObserver(bindAgentControls).observe(grid, { childList: true, subtree: true });
+      bindAgentControls();
+    }
     document.querySelectorAll("#agentGrid .agent").forEach((card, i) => {
       const key = (typeof agents !== 'undefined' && agents[i]) ? agents[i][4] : "";
       const button = card.querySelector("button");
