@@ -138,6 +138,20 @@ export default {
         const data = await gh(env, "/actions/artifacts?per_page=50");
         return cors(json({ artifacts: data.artifacts || [] }));
       }
+      const artifactDownload = path.match(/^\/artifacts\/(\d+)\/download$/);
+      if (artifactDownload && request.method === "GET") {
+        const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/artifacts/" + artifactDownload[1] + "/zip", {
+          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION },
+          redirect: "follow"
+        });
+        if (!res.ok) return cors(json({ error: "Artifact download failed: " + res.status }, res.status));
+        return cors(new Response(res.body, { status: 200, headers: { "content-type": "application/zip", "content-disposition": "attachment; filename=workflow-artifact-" + artifactDownload[1] + ".zip", "cache-control": "no-store" } }));
+      }
+      const runJobs = path.match(/^\/runs\/(\d+)\/jobs$/);
+      if (runJobs && request.method === "GET") {
+        const data = await gh(env, "/actions/runs/" + runJobs[1] + "/jobs?per_page=50");
+        return cors(json({ jobs: data.jobs || [] }));
+      }
       return cors(json({ error: "Not found" }, 404));
     } catch (e) {
       return cors(json({ error: e.message || "Backend error" }, 502));
