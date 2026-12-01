@@ -6,7 +6,7 @@ This is a separate API for the Android app. It does not modify the existing Clou
 
 The repository deployment workflow provisions Worker secrets automatically. Add these GitHub repository Actions secrets (Settings -> Secrets and variables -> Actions):
 
-1. `CLOUDFLARE_WORKERS_API_TOKEN`: Cloudflare API token with Account > Workers Scripts > Edit permission.
+1. Create a separate Worker in Cloudflare Workers & Pages named `free-ai-agent-backend` (a Hello World placeholder is fine; this is not the existing Pages site). Then create `CLOUDFLARE_WORKERS_API_TOKEN` with the Workers Editor role scoped to that Worker, plus Account Settings: Read if requested. Creating the Worker first lets the token be scoped to one Worker instead of granting account-wide Worker Admin. Cloudflare documents that deploying an existing Worker needs Worker Editor, while creating a new Worker needs Workers Admin.
 2. `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID for the target account.
 3. `AGENT_BACKEND_GITHUB_TOKEN`: GitHub fine-grained token scoped to this repository with Actions: Read and write, Metadata: Read.
 4. `AGENT_APP_API_TOKEN`: a long random app-only bearer token (at least 32 random characters). Keep a copy; you must enter the same value into the Android app.
