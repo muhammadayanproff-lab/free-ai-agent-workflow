@@ -9,6 +9,7 @@ from local_llm import qwen_chat
 
 API_KEY=os.environ.get("GEMINI_API_KEY","").strip()
 MODEL=os.getenv("GEMINI_TEXT_MODEL","gemini-3.8-flash")
+OWNER_INSTRUCTION=os.getenv("AGENT_INSTRUCTION","").strip()[:1200]
 
 def main():
     product=json.loads(Path("product_data/product.json").read_text(encoding="utf-8"))
@@ -27,6 +28,7 @@ Write in natural Pakistani English with optional simple Roman Urdu phrases only 
 Use only product facts from the supplied Markaz listing. Do not invent product performance, material, warranty, stock, delivery dates, discount, review or Cash on Delivery (COD) claims. COD and checkout availability are not verified from the public listing, so never promise COD, delivery terms or payment methods.
 Don't include an exact selling price unless the supplied verified data explicitly includes the final Click & Collect price. The Markaz supplier price is not automatically the store's customer price.
 Keep each platform caption distinct. Image caption and video caption must not be duplicates. Include an appropriate CTA without inventing a product page URL.
+Owner creative instruction (follow only when compatible with all factuality and safety rules): {OWNER_INSTRUCTION or "No additional owner instruction."}
 Return STRICT JSON with keys:
 seo_title, meta_description, primary_keyword, secondary_keywords, alt_text,
 instagram_image_caption, facebook_image_caption, instagram_video_caption, facebook_video_caption,
