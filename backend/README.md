@@ -1,0 +1,24 @@
+# Free AI Agent backend (Cloudflare Worker)
+
+This is a separate API for the Android app. It does not modify the existing Cloudflare Pages site.
+
+## Required Cloudflare setup
+1. Create a Worker named `free-ai-agent-backend` and deploy this directory with Wrangler.
+2. Create a GitHub fine-grained token for `muhammadayanproff-lab/free-ai-agent-workflow` with Actions: Read and write; Metadata: Read. Do not put it in the Android APK.
+3. Add Worker secrets:
+   - `GITHUB_TOKEN`: the fine-grained GitHub token
+   - `APP_API_TOKEN`: a long random secret used by the Android app
+4. Deploy the Worker and set its URL and app token in the Android app configuration.
+
+## API
+- `GET /health`, `GET /agents`, `GET /runs`, `GET /artifacts`
+- `POST /agents/{product_discovery|campaign_assets|meta_publisher|video_upload_watcher}/start`
+- `POST /runs/{run_id}/cancel`
+- `GET/POST /schedules`, `PUT/DELETE /schedules/{id}`
+
+All API requests require `Authorization: Bearer <APP_API_TOKEN>`.
+
+Schedules use Pakistan time (Asia/Karachi), weekdays 0=Sunday through 6=Saturday. Worker cron checks each minute. Note: schedule CRUD and scheduled dispatch must be tested after deployment; do not treat them as live until the Worker is deployed and connected to the app.
+
+## Security
+Never commit either token. Keep GitHub credentials only in Worker secrets. Restrict the GitHub token to this repository and the minimum Actions permissions.
