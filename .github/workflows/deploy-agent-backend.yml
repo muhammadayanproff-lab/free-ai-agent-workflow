@@ -20,11 +20,20 @@ jobs:
         working-directory: backend
         run: npm install --no-save wrangler@4
       - name: Deploy backend Worker
+        id: deploy
         working-directory: backend
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+        run: |
+          set -euo pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+          URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | tail -n 1 || true)
+          if [ -z "$URL" ]; then
+            echo "Could not detect workers.dev URL in Wrangler output."
+            exit 1
+          fi
+          echo "worker_url=$URL" >> "$GITHUB_OUTPUT"
       - name: Set backend secrets on Worker
         working-directory: backend
         env:
@@ -38,3 +47,22 @@ jobs:
           test -n "$BACKEND_APP_TOKEN"
           printf '%s' "$BACKEND_GITHUB_TOKEN" | npx wrangler secret put GITHUB_TOKEN
           printf '%s' "$BACKEND_APP_TOKEN" | npx wrangler secret put APP_API_TOKEN
+      - name: Smoke test authenticated backend and schedule storage
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+          APP_TOKEN: ${{ secrets.AGENT_APP_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          AUTH="Authorization: Bearer $APP_TOKEN"
+          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/health"
+          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/agents" | jq -e '.agents.product_discovery'
+          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/runs" | jq -e '.runs'
+          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/artifacts" | jq -e '.artifacts'
+          curl --fail --silent --show-error -H "$AUTH" "$WORKER_URL/schedules" | jq -e '.schedules'
+          CREATED=$(curl --fail --silent --show-error -X POST -H "$AUTH" -H "Content-Type: application/json" -d '{"name":"__backend_smoke_test","agent":"product_discovery","time":"00:00","days":[0],"enabled":false}' "$WORKER_URL/schedules")
+          ID=$(printf '%s' "$CREATED" | jq -r '.schedule.id')
+          test -n "$ID" && test "$ID" != "null"
+          curl --fail --silent --show-error -X DELETE -H "$AUTH" "$WORKER_URL/schedules/$ID" | jq -e '.deleted == true'
+          echo "## Backend deployment verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "Worker URL: $WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Authenticated health, agents, runs, artifacts, and schedule create/delete checks passed." >> "$GITHUB_STEP_SUMMARY"
