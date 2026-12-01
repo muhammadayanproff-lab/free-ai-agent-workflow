@@ -33,7 +33,7 @@
       <div><div class="eyebrow">Your AI workspace</div><h2>All your agents.<br>One control center.</h2><p>Manage your research, campaigns, images, videos and publishing workflows from one mobile-friendly app.</p></div>
       <span class="pill">Mobile app · Preview 0.1</span>
     </section>
-    <div class="notice"><div>⚠️</div><div><strong>Dashboard preview — agents are not connected yet</strong><p>This first version shows your project structure. Start, stop and live status controls will be enabled after we securely connect the backend to GitHub Actions.</p></div></div>
+    <div class="notice"><div>⚠️</div><div><strong>Dashboard + GitHub controls</strong><p>Use the buttons below to open the real GitHub Actions controls. Sign in to GitHub and confirm Run workflow there. Live logs and direct in-app start/stop still need a secure backend.</p></div></div>
     <section class="stats" aria-label="Project overview">
       <div class="stat"><span>Agents listed</span><b>16</b><small>Found in your repository</small></div>
       <div class="stat"><span>Workflows</span><b>9</b><small>GitHub Actions files</small></div>
@@ -80,6 +80,32 @@
   <script>
     const search=document.getElementById('search');
     search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();document.querySelectorAll('.agent').forEach(card=>{card.hidden=!card.dataset.name.includes(q)&&!card.innerText.toLowerCase().includes(q)})});
+
+    // Open the real GitHub Actions control page. GitHub login and confirmation remain
+    // on GitHub; no personal access token is stored in this APK.
+    const repo='muhammadayanproff-lab/free-ai-agent-workflow';
+    const workflowFiles=['product_discovery.yml','campaign_assets.yml','validate_meta.yml','configure_video_upload.yml','deploy_upload_page.yml','failure_recovery.yml','ci.yml'];
+    document.querySelectorAll('.workflow').forEach(card=>{
+      const tag=card.querySelector('.tag');
+      const file=tag?.textContent.trim();
+      if(!file || !workflowFiles.includes(file)) return;
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent='Open GitHub controls ↗';
+      button.style.cssText='margin-top:12px;width:100%;padding:10px 12px;border:1px solid #5269a7;border-radius:10px;background:#263656;color:#edf2ff;font-weight:700;font-size:12px';
+      button.addEventListener('click',()=>{
+        const url='https://github.com/'+repo+'/actions/workflows/'+file;
+        window.location.href=url;
+      });
+      card.appendChild(button);
+    });
+    document.querySelectorAll('.agent').forEach(card=>{
+      card.setAttribute('role','button');
+      card.setAttribute('tabindex','0');
+      card.setAttribute('aria-label',card.querySelector('h4').textContent+' — see related workflow controls below');
+      card.addEventListener('click',()=>document.getElementById('workflows').scrollIntoView({behavior:'smooth'}));
+      card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();document.getElementById('workflows').scrollIntoView({behavior:'smooth'})}});
+    });
     if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
   </script>
 </body>
