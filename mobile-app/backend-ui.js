@@ -189,7 +189,7 @@
           const title = card.querySelector("h4") ? card.querySelector("h4").textContent : "";
           const agent = typeof agents !== "undefined" ? agents.find(a => a[1] === title) : null;
           const button = card.querySelector("button");
-          if (button && agent) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(agent[4]); }
+          if (button && agent) { if (agent[4] === "meta_publisher") { button.textContent = "Owner approval required"; button.disabled = true; } else if (agent[4] === "video_upload_watcher") { button.textContent = "Upload event triggered"; button.disabled = true; } else { button.textContent = "Run containing workflow"; button.disabled = false; button.onclick = () => window.startAgent(agent[4]); } }
         });
       };
       new MutationObserver(bindAgentControls).observe(grid, { childList: true, subtree: true });
