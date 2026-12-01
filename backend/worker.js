@@ -164,6 +164,15 @@ export default {
         if (!res.ok) return cors(json({ error: "Artifact download failed: " + res.status }, res.status));
         return cors(new Response(res.body, { status: 200, headers: { "content-type": "application/zip", "content-disposition": "attachment; filename=workflow-artifact-" + artifactDownload[1] + ".zip", "cache-control": "no-store" } }));
       }
+      const jobLogs = path.match(/^\/jobs\/(\d+)\/logs$/);
+      if (jobLogs && request.method === "GET") {
+        const res = await fetch("https://api.github.com/repos/" + REPO + "/actions/jobs/" + jobLogs[1] + "/logs", {
+          headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": API_VERSION },
+          redirect: "follow"
+        });
+        if (!res.ok) return cors(json({ error: "Job log retrieval failed: " + res.status }, res.status));
+        return cors(new Response(res.body, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
+      }
       const runJobs = path.match(/^\/runs\/(\d+)\/jobs$/);
       if (runJobs && request.method === "GET") {
         const data = await gh(env, "/actions/runs/" + runJobs[1] + "/jobs?per_page=50");
