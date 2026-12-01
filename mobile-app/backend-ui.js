@@ -195,11 +195,6 @@
       new MutationObserver(bindAgentControls).observe(grid, { childList: true, subtree: true });
       bindAgentControls();
     }
-    document.querySelectorAll("#agentGrid .agent").forEach((card, i) => {
-      const key = (typeof agents !== 'undefined' && agents[i]) ? agents[i][4] : "";
-      const button = card.querySelector("button");
-      if (button && key) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(key); }
-    });
     document.querySelectorAll(".bottom button").forEach(button => button.addEventListener("click", function () {
       if (typeof cfg === 'undefined' || !cfg.token) return;
       if (button.dataset.page === "schedules") window.refreshSchedules();
