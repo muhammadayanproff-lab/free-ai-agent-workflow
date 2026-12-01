@@ -102,7 +102,7 @@
       if (button && key) { button.textContent = "Start workflow"; button.onclick = () => window.startAgent(key); }
     });
     document.querySelectorAll(".bottom button").forEach(button => button.addEventListener("click", function () {
-      if (!window.cfg || !cfg.token) return;
+      if (typeof cfg === 'undefined' || !cfg.token) return;
       if (button.dataset.page === "schedules") window.refreshSchedules();
       if (button.dataset.page === "library") window.refreshArtifacts();
     }));
