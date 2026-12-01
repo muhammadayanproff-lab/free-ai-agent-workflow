@@ -56,6 +56,23 @@
     try { await call("/runs/" + id + "/cancel", "POST", {}); await window.refreshRuns(); }
     catch (e) { alert(e.message); }
   };
+  window.viewRunJobs = async function (runId) {
+    try {
+      const data = await call("/runs/" + runId + "/jobs");
+      const jobs = data.jobs || [];
+      const summary = jobs.map(job => job.name + " — " + job.status + " / " + (job.conclusion || "running") + " (job " + job.id + ")").join("\\n");
+      const selected = jobs.find(job => job.status === "completed") || jobs[0];
+      if (!selected) { alert("No job details available."); return; }
+      const choice = confirm(summary + "\\n\\nOK = open first job logs; Cancel = close");
+      if (!choice) return;
+      const response = await fetch(cfg.url + "/jobs/" + selected.id + "/logs", { headers: { "Authorization": "Bearer " + cfg.token } });
+      if (!response.ok) throw new Error("Log request failed: " + response.status);
+      const logs = await response.text();
+      const w = window.open("", "_blank");
+      if (w) { const pre = w.document.createElement("pre"); pre.textContent = logs; w.document.body.appendChild(pre); }
+      else alert(logs.slice(-5000));
+    } catch (e) { alert(e.message); }
+  };
   window.refreshRuns = async function () {
     const host = addSection("liveRuns", "Live workflow runs", "Verified status from GitHub Actions");
     try {
@@ -65,7 +82,7 @@
         '</strong><small>' + safe(r.status) + ' · ' + safe(r.conclusion || "running") + ' · ' +
         safe(new Date(r.created_at).toLocaleString()) + '</small></div>' +
         (r.status === "in_progress" || r.status === "queued" ? '<button class="btn warn" onclick="stopRun(' + Number(r.id) + ')">Stop</button>' :
-        '<a class="tag" href="' + safe(r.html_url) + '" target="_blank">Details ↗</a>') + '</div></div>'
+        '<button class="btn secondary" onclick="viewRunJobs(' + Number(r.id) + ')">Inspect</button>') + '</div></div>'
       ).join("") || '<div class="empty">No workflow runs found.</div>');
     } catch (e) { host.insertAdjacentHTML("beforeend", '<div class="notice">' + safe(e.message) + '</div>'); }
   };
@@ -88,6 +105,19 @@
       await call("/schedules", "POST", { name, agent, time, days, enabled: true });
       $("newScheduleName").value = ""; document.querySelectorAll(".newDay").forEach(x => x.checked = false);
       await window.refreshSchedules(); alert("Schedule saved.");
+    } catch (e) { alert(e.message); }
+  };
+  window.editSchedule = async function (id) {
+    try {
+      const data = await call("/schedules");
+      const current = (data.schedules || []).find(s => s.id === id);
+      if (!current) throw new Error("Schedule not found.");
+      const name = prompt("Schedule name:", current.name);
+      if (name === null) return;
+      const time = prompt("Time in 24-hour format (HH:MM):", current.time);
+      if (time === null) return;
+      await call("/schedules/" + encodeURIComponent(id), "PUT", { name: name, time: time });
+      await window.refreshSchedules();
     } catch (e) { alert(e.message); }
   };
   window.deleteSchedule = async function (id) {
